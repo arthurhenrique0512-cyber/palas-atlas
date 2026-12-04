@@ -74,7 +74,10 @@ export function initHomeShowcase() {
     }
     if (titleEl) titleEl.textContent = slide.nome;
     if (metaEl) metaEl.textContent = `${slide.topicoShort} · ${slide.stainBadge}`;
-    if (linkEl) linkEl.setAttribute("href", slide.link);
+    if (linkEl) {
+      linkEl.setAttribute("href", slide.link);
+      linkEl.setAttribute("aria-label", `Abrir ${slide.nome} no microscópio`);
+    }
     if (winEl) winEl.setAttribute("data-href", slide.link);
     if (loupeEl) loupeEl.style.backgroundImage = `url('${slide.thumbnailUrl}')`;
   }
