@@ -6,6 +6,20 @@ const { verifyFirebaseIdToken, getHeader, isBlockedBot, isCrossSiteRequest } = r
 const types = { '.dzi': 'application/xml', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg',
   '.png': 'image/png', '.webp': 'image/webp' };
 
+function extractRequestedFile(event) {
+  const queryFile = event.queryStringParameters?.file;
+  if (typeof queryFile === 'string' && queryFile && queryFile !== ':file') {
+    return queryFile;
+  }
+  let rawPath = typeof event.path === 'string' ? event.path : '';
+  if (!rawPath && typeof event.rawUrl === 'string') {
+    try { rawPath = new URL(event.rawUrl).pathname; } catch { return ''; }
+  }
+  const match = rawPath.match(/^\/(?:assets\/histologia|\.netlify\/functions\/slide-asset)\/([^/]+)$/);
+  if (!match) return '';
+  try { return decodeURIComponent(match[1]); } catch { return ''; }
+}
+
 exports.handler = async event => {
   const headers = {
     'Cache-Control': 'private, no-store',
@@ -15,7 +29,7 @@ exports.handler = async event => {
   const reply = statusCode => ({ statusCode, headers, body: '' });
   if (!['GET', 'HEAD'].includes(event.httpMethod)) return reply(405);
   if (isBlockedBot(event.headers) || isCrossSiteRequest(event.headers)) return reply(403);
-  const file = event.queryStringParameters?.file || '';
+  const file = extractRequestedFile(event);
   const ext = path.extname(file).toLowerCase();
   if (!/^[\w .-]+$/.test(file) || file.includes('..') || !Object.hasOwn(types, ext)) return reply(404);
   const rootDir = path.resolve('assets', 'histologia');

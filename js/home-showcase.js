@@ -15,9 +15,8 @@ import {
   getMsUntilNextHour
 } from "./active-slides-store.js?v=20261203";
 
-const MAX_POPULAR_VISIBLE = 4;
+const MAX_POPULAR_VISIBLE = 5;
 const VITRINE_INTERVAL_MS = 8000;
-const POPULAR_INTERVAL_MS = 9000;
 
 export function initHomeShowcase() {
   if (!document.getElementById("pgHome")) return;
@@ -33,13 +32,6 @@ export function initHomeShowcase() {
   let vitrineTimer = null;
   let vitrineHovered = false;
   let vitrineTransitioning = false;
-
-  // Estado de Lâminas Populares (máx. 4 visíveis + rotação)
-  let popularFilter = "todas";
-  let popularStep = 0;
-  let popularTimer = null;
-  let popularPaused = false;
-  let popularFadeTimer = null;
 
   const prefersReducedMotion = () =>
     typeof window !== "undefined" &&
@@ -319,88 +311,25 @@ export function initHomeShowcase() {
   }
 
   // -------------------------------------------------------------------------
-  // 3. LÂMINAS POPULARES (MÁX. 4 VISÍVEIS + ROTAÇÃO AUTOMÁTICA)
+  // 3. LÂMINAS POPULARES (MÁX. 5 MAIS ACESSADAS DO ACERVO)
   // -------------------------------------------------------------------------
-  function getFilteredPopularPool() {
-    if (popularFilter === "todas") return activeSlides;
-    return activeSlides.filter((s) => s.topico === popularFilter);
+  function getTopPopularSlides(list = activeSlides) {
+    if (!Array.isArray(list) || list.length === 0) return [];
+    return [...list]
+      .sort((a, b) => {
+        const va = Number(a?.raw?.acessos ?? a?.acessos) || 0;
+        const vb = Number(b?.raw?.acessos ?? b?.acessos) || 0;
+        return vb - va;
+      })
+      .slice(0, MAX_POPULAR_VISIBLE);
   }
 
-  function getPopularWindow(pool) {
-    if (!pool.length) {
-      return { visible: [], totalSteps: 0, safeStep: 0 };
-    }
-    if (pool.length > MAX_POPULAR_VISIBLE) {
-      const totalSteps = Math.ceil(pool.length / MAX_POPULAR_VISIBLE);
-      const safeStep = ((popularStep % totalSteps) + totalSteps) % totalSteps;
-      const start = safeStep * MAX_POPULAR_VISIBLE;
-      return {
-        visible: pool.slice(start, start + MAX_POPULAR_VISIBLE),
-        totalSteps,
-        safeStep
-      };
-    }
-    if (pool.length >= 2) {
-      const totalSteps = pool.length;
-      const safeStep = ((popularStep % totalSteps) + totalSteps) % totalSteps;
-      const visible = [...pool.slice(safeStep), ...pool.slice(0, safeStep)];
-      return { visible, totalSteps, safeStep };
-    }
-    return { visible: pool, totalSteps: 1, safeStep: 0 };
-  }
-
-  function renderPopularFilterPills() {
-    const container = document.getElementById("homeSlidesFilters");
-    if (!container) return;
-
-    const counts = new Map();
-    const labels = new Map();
-    activeSlides.forEach((s) => {
-      if (!s.topico) return;
-      counts.set(s.topico, (counts.get(s.topico) || 0) + 1);
-      labels.set(s.topico, s.topicoLabel);
-    });
-
-    if (popularFilter !== "todas" && !counts.has(popularFilter)) {
-      popularFilter = "todas";
-      popularStep = 0;
-    }
-
-    if (counts.size < 2) {
-      container.classList.add("hidden");
-      container.innerHTML = "";
-      return;
-    }
-
-    container.classList.remove("hidden");
-    const makeBtn = (key, label) => {
-      const active = popularFilter === key;
-      const cls = active
-        ? "home-slide-filter-btn px-3 py-1.5 rounded-lg bg-teal-900 text-white shadow-xs transition-colors text-[11px] font-medium tabular-nums cursor-pointer"
-        : "home-slide-filter-btn px-3 py-1.5 rounded-lg text-slate-600 hover:text-teal-900 hover:bg-slate-50 transition-colors text-[11px] font-medium tabular-nums cursor-pointer";
-      return `<button type="button" data-slide-filter="${escaparHTML(key)}" class="${cls}">${escaparHTML(label)}</button>`;
-    };
-
-    const parts = [makeBtn("todas", `Todas (${activeSlides.length})`)];
-    Array.from(counts.entries())
-      .sort((a, b) => b[1] - a[1])
-      .forEach(([topicKey, qtd]) => {
-        parts.push(makeBtn(topicKey, `${labels.get(topicKey) || topicKey} (${qtd})`));
-      });
-
-    container.innerHTML = parts.join("");
-  }
-
-  function buildPopularCardHTML(slide, layoutClass, isFeatured) {
-    const mppTexto = `${(40 / (slide.maxMagnification || 40) * 0.156).toFixed(2).replace(".", ",")} µm/px`;
-    const titleSize = isFeatured ? "text-base sm:text-lg lg:text-xl" : "text-base sm:text-lg";
-    const descSize = isFeatured ? "text-xs sm:text-[13px]" : "text-xs";
-
+  function buildPopularCardHTML(slide) {
     return `
       <div
         data-slide-id="${escaparHTML(slide.id)}"
         data-slide-topic="${escaparHTML(slide.topico)}"
-        class="popular-slide-card ${layoutClass} palas-card-tactile palas-card-interactive group bg-white border border-slate-200/90 rounded-2xl overflow-hidden flex flex-col justify-between cursor-pointer"
+        class="popular-slide-card palas-card-tactile palas-card-interactive group bg-white border border-slate-200/90 rounded-2xl overflow-hidden flex flex-col justify-between cursor-pointer"
       >
         <div class="bento-card-inner flex flex-col w-full h-full">
           <div class="bento-media relative w-full aspect-[4/3] bg-slate-100 overflow-hidden border-b border-slate-200/70">
@@ -412,7 +341,7 @@ export function initHomeShowcase() {
             />
             <div class="pointer-events-none absolute inset-0 ring-1 ring-inset ring-slate-900/5"></div>
             <div class="absolute top-2.5 left-2.5">
-              <span class="bg-white/95 backdrop-blur-md text-slate-800 border border-slate-200/90 text-[10.5px] font-mono tabular-nums font-semibold px-2.5 py-1 rounded-md shadow-sm">
+              <span class="bg-white/95 backdrop-blur-md text-slate-800 border border-slate-200/90 text-[11px] font-sans tabular-nums font-medium px-2.5 py-0.5 rounded-md shadow-xs">
                 ${escaparHTML(slide.stainBadge)}
               </span>
             </div>
@@ -420,14 +349,13 @@ export function initHomeShowcase() {
 
           <div class="bento-body-wrap flex-1 flex flex-col justify-between">
             <div class="p-4 sm:p-5">
-              <div class="flex items-center justify-between gap-2 text-[10px] font-mono tracking-[0.06em] tabular-nums mb-1.5">
-                <span class="uppercase text-teal-700 font-semibold">${escaparHTML(slide.topicoLabel)}</span>
-                <span class="text-slate-400 normal-case">${escaparHTML(mppTexto)}</span>
+              <div class="text-[11px] font-sans tracking-[0.02em] mb-1">
+                <span class="text-teal-800 font-medium">${escaparHTML(slide.topicoLabel)}</span>
               </div>
-              <h3 class="popular-slide-title font-serif font-bold ${titleSize} text-slate-900 group-hover:text-teal-900 transition-colors leading-snug mb-1.5">
+              <h3 class="popular-slide-title font-serif font-bold text-base sm:text-lg text-slate-900 group-hover:text-teal-900 transition-colors leading-snug mb-1.5">
                 ${escaparHTML(slide.nome)}
               </h3>
-              <p class="${descSize} text-slate-600 leading-relaxed font-sans">
+              <p class="text-xs text-slate-600 leading-relaxed font-sans">
                 ${escaparHTML(slide.subtitulo)}
               </p>
             </div>
@@ -447,107 +375,26 @@ export function initHomeShowcase() {
     `;
   }
 
-  function renderPopularGrid(animateFade = false) {
+  function renderPopularGrid() {
     const grid = document.getElementById("homeSlidesGrid");
-    const countLabel = document.getElementById("homeSlidesCountLabel");
-    const controlsWrap = document.getElementById("popularRotationControls");
-    const rotCounter = document.getElementById("popularRotationCounter");
     if (!grid) return;
 
-    const pool = getFilteredPopularPool();
-    const { visible, totalSteps, safeStep } = getPopularWindow(pool);
-    popularStep = safeStep;
-
-    if (countLabel) {
-      if (pool.length === 0) {
-        countLabel.textContent = "Nenhuma lâmina ativa";
-      } else if (pool.length > MAX_POPULAR_VISIBLE) {
-        countLabel.textContent = `Mostrando ${visible.length} de ${pool.length} · máx. 4 por vez`;
-      } else {
-        countLabel.textContent = `${pool.length} ${pool.length === 1 ? "lâmina ativa" : "lâminas ativas"}`;
-      }
-    }
-
-    if (controlsWrap && rotCounter) {
-      if (totalSteps > 1) {
-        controlsWrap.classList.remove("hidden");
-        controlsWrap.classList.add("inline-flex");
-        const cur = String(safeStep + 1).padStart(2, "0");
-        const tot = String(totalSteps).padStart(2, "0");
-        rotCounter.textContent = `${cur} / ${tot}`;
-      } else {
-        controlsWrap.classList.add("hidden");
-        controlsWrap.classList.remove("inline-flex");
-      }
-    }
-
-    const commitRender = () => {
-      grid.setAttribute("data-count", String(visible.length));
-      if (visible.length === 0) {
-        grid.innerHTML = `
-          <div class="col-span-full bg-white border border-dashed border-slate-200 rounded-2xl p-8 text-center text-slate-500 text-xs font-mono">
-            Nenhuma lâmina ativa encontrada para este filtro.
-          </div>
-        `;
-      } else {
-        grid.innerHTML = visible
-          .map((slide, idx) => {
-            let cls = "";
-            let featured = false;
-            if (visible.length === 4) {
-              if (idx === 0) {
-                cls = "bento-primary";
-                featured = true;
-              } else if (idx === 1) {
-                cls = "bento-accent";
-                featured = true;
-              } else {
-                cls = "bento-wide";
-              }
-            }
-            return buildPopularCardHTML(slide, cls, featured);
-          })
-          .join("");
-      }
-      grid.classList.remove("popular-grid-fading");
-    };
-
-    clearTimeout(popularFadeTimer);
-    if (animateFade && !prefersReducedMotion()) {
-      grid.classList.add("popular-grid-fading");
-      popularFadeTimer = setTimeout(commitRender, 150);
+    const visible = getTopPopularSlides(activeSlides);
+    grid.setAttribute("data-count", String(visible.length));
+    if (visible.length === 0) {
+      grid.innerHTML = `
+        <div class="col-span-full bg-white border border-dashed border-slate-200 rounded-2xl p-8 text-center text-slate-500 text-xs font-sans">
+          Nenhuma lâmina ativa disponível no momento.
+        </div>
+      `;
     } else {
-      commitRender();
+      grid.innerHTML = visible.map((slide) => buildPopularCardHTML(slide)).join("");
     }
-  }
-
-  function startPopularRotationTimer() {
-    clearInterval(popularTimer);
-    const pool = getFilteredPopularPool();
-    if (!popularPaused && pool.length >= 2 && !prefersReducedMotion()) {
-      popularTimer = setInterval(() => {
-        popularStep += 1;
-        renderPopularGrid(true);
-      }, POPULAR_INTERVAL_MS);
-    }
+    grid.classList.remove("popular-grid-fading");
   }
 
   function setupPopularSection() {
-    const filterContainer = document.getElementById("homeSlidesFilters");
     const grid = document.getElementById("homeSlidesGrid");
-    const prevBtn = document.getElementById("popularPrevBtn");
-    const nextBtn = document.getElementById("popularNextBtn");
-    const section = document.getElementById("secaoLaminasPopulares");
-
-    if (filterContainer) {
-      filterContainer.addEventListener("click", (e) => {
-        const btn = e.target.closest("[data-slide-filter]");
-        if (!btn) return;
-        const target = btn.getAttribute("data-slide-filter") || "todas";
-        window.App.filtrarLaminasHome(target);
-      });
-    }
-
     if (grid) {
       grid.addEventListener("click", (e) => {
         if (e.target.closest("a")) return;
@@ -556,37 +403,6 @@ export function initHomeShowcase() {
         const link = card.querySelector("a");
         const href = link ? link.getAttribute("href") : "";
         if (href) window.location.href = href;
-      });
-    }
-
-    if (prevBtn) {
-      prevBtn.addEventListener("click", () => {
-        window.App.rotacionarLaminasPopulares(-1);
-      });
-    }
-
-    if (nextBtn) {
-      nextBtn.addEventListener("click", () => {
-        window.App.rotacionarLaminasPopulares(1);
-      });
-    }
-
-    if (section) {
-      section.addEventListener("mouseenter", () => {
-        popularPaused = true;
-        clearInterval(popularTimer);
-      });
-      section.addEventListener("mouseleave", () => {
-        popularPaused = false;
-        startPopularRotationTimer();
-      });
-      section.addEventListener("focusin", () => {
-        popularPaused = true;
-        clearInterval(popularTimer);
-      });
-      section.addEventListener("focusout", () => {
-        popularPaused = false;
-        startPopularRotationTimer();
       });
     }
   }
@@ -601,22 +417,12 @@ export function initHomeShowcase() {
       heroActiveCount.textContent = `${n} ${n === 1 ? "lâmina digitalizada" : "lâminas digitalizadas"}`;
     }
 
-    const countBadge = document.getElementById("histologiaCountBadge");
-    if (countBadge) {
-      const n = activeSlides.length;
-      countBadge.textContent = `8 módulos · ${n} ${n === 1 ? "lâmina" : "lâminas"}`;
-    }
-
     const activeTopics = new Set(activeSlides.map((s) => s.topico).filter(Boolean));
     document.querySelectorAll("[data-home-module-topic]").forEach((btn) => {
       const topic = btn.getAttribute("data-home-module-topic");
       const hasActive = activeTopics.has(topic);
-      const dot = btn.querySelector("[data-topic-dot]");
-      btn.classList.toggle("text-white", hasActive);
-      btn.classList.toggle("text-slate-300", !hasActive);
-      if (dot) {
-        dot.classList.toggle("hidden", !hasActive);
-      }
+      btn.classList.toggle("text-white/65", hasActive);
+      btn.classList.toggle("text-white/40", !hasActive);
     });
 
     const defaultHref = activeSlides[0]?.link || "microscopio.html?id=cw3XGCgUwN71XdlwkUe5";
@@ -627,41 +433,22 @@ export function initHomeShowcase() {
 
   function applySlides(nextSlides, resetIndexes = false) {
     activeSlides = Array.isArray(nextSlides) ? nextSlides : [];
-    if (resetIndexes) {
+    if (resetIndexes || vitrineIndex >= activeSlides.length) {
       vitrineIndex = 0;
-      popularStep = 0;
-    } else {
-      if (vitrineIndex >= activeSlides.length) vitrineIndex = 0;
     }
     renderHeroPlate(Date.now());
     scheduleNextHourRotation();
     renderVitrineSlide(vitrineIndex, true);
     startVitrineTimer();
-    renderPopularFilterPills();
-    renderPopularGrid(false);
-    startPopularRotationTimer();
+    renderPopularGrid();
     updateHomeDynamicMeta();
   }
 
-  // Exposição na API global para filtros e controle de rotação
   window.App = window.App || {};
-  window.App.filtrarLaminasHome = function (filtro) {
-    popularFilter = filtro || "todas";
-    popularStep = 0;
-    renderPopularFilterPills();
-    renderPopularGrid(false);
-    startPopularRotationTimer();
-  };
+  window.App.filtrarLaminasHome = function () {};
+  window.App.rotacionarLaminasPopulares = function () {};
 
-  window.App.rotacionarLaminasPopulares = function (delta = 1) {
-    const pool = getFilteredPopularPool();
-    if (pool.length < 2) return;
-    popularStep += Number(delta) || 1;
-    renderPopularGrid(true);
-    startPopularRotationTimer();
-  };
-
-  // Utilitário seguro apenas para testes locais de regressão (>4 lâminas)
+  // Utilitário seguro para testes locais
   window.__palasPreviewActiveSlides = function (mockList) {
     if (Array.isArray(mockList)) {
       isOverrideActive = true;
@@ -686,9 +473,7 @@ export function initHomeShowcase() {
 
   window.addEventListener("pagehide", () => {
     clearTimeout(hourlyTimer);
-    clearTimeout(popularFadeTimer);
     stopVitrineTimer();
-    clearInterval(popularTimer);
     if (typeof unsub === "function") unsub();
   });
 }

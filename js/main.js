@@ -362,12 +362,21 @@ function fecharMenuLateral() {
 }
 
 /**
- * Abre o modal interativo "Como Usar o Site" (Guia de Uso).
+ * Direciona para o guia integrado na Home ("Como usar o Palas Atlas").
  */
 function abrirModalAjuda() {
   const modal = document.getElementById("helpModal");
-  if (modal && modal.classList.contains("hidden")) {
-    modal.classList.remove("hidden");
+  if (modal && !modal.classList.contains("hidden")) {
+    modal.classList.add("hidden");
+  }
+  const pgHome = document.getElementById("pgHome");
+  if (pgHome && pgHome.classList.contains("hidden")) {
+    goHome();
+    setTimeout(() => {
+      document.getElementById("secaoComoUsar")?.scrollIntoView({ behavior: "smooth", block: "start" });
+    }, 120);
+  } else {
+    document.getElementById("secaoComoUsar")?.scrollIntoView({ behavior: "smooth", block: "start" });
   }
 }
 

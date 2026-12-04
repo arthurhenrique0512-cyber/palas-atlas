@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
 import tileAuth from '../../netlify/functions/tile-auth.js';
 import proxy from '../../netlify/functions/tile-proxy.js';
 import manifest from '../../netlify/functions/assets-manifest.js';
@@ -211,4 +212,51 @@ test('o carregador força refresh do token do curador após 403 e evita NaN sem 
   for (const ticket of engine.tickets.values()) {
     assert.ok(Number.isFinite(ticket.expiresAt) && ticket.expiresAt > Date.now());
   }
+});
+
+test('o redirect de /assets/histologia/:file passa o arquivo pelo caminho e slide-asset aceita o caminho reescrito', async t => {
+  const toml = await readFile(new URL('../../netlify.toml', import.meta.url), 'utf8');
+  assert.match(toml, /to\s*=\s*"\/\.netlify\/functions\/slide-asset\/:file"/);
+  assert.doesNotMatch(toml, /slide-asset\?file=:file/);
+
+  const doc = {
+    name: 'projects/demo/databases/(default)/documents/laminas/a3oRvXvJpMKAtU2RE85q',
+    fields: { status: { stringValue: 'ativa' }, imagemUrl: { stringValue: slug + '.dzi' } }
+  };
+  t.mock.method(globalThis, 'fetch', async () => Response.json(doc));
+
+  const dziRes = await flatAsset.handler({
+    httpMethod: 'GET',
+    headers: { 'client-ip': '192.0.2.41' },
+    path: `/assets/histologia/${slug}.dzi`,
+    queryStringParameters: {}
+  });
+  assert.equal(dziRes.statusCode, 200);
+  assert.equal(dziRes.headers['Content-Type'], 'application/xml');
+
+  const previewRes = await flatAsset.handler({
+    httpMethod: 'GET',
+    headers: { 'client-ip': '192.0.2.41' },
+    path: `/.netlify/functions/slide-asset/${slug}-preview.jpg`,
+    queryStringParameters: { doc: 'a3oRvXvJpMKAtU2RE85q' }
+  });
+  assert.equal(previewRes.statusCode, 200);
+  assert.equal(previewRes.headers['Content-Type'], 'image/jpeg');
+  assert.equal(previewRes.isBase64Encoded, true);
+
+  const traversalRes = await flatAsset.handler({
+    httpMethod: 'GET',
+    headers: { 'client-ip': '192.0.2.41' },
+    path: '/assets/histologia/..%2Fpackage.json',
+    queryStringParameters: {}
+  });
+  assert.equal(traversalRes.statusCode, 404);
+
+  const subDirRes = await flatAsset.handler({
+    httpMethod: 'GET',
+    headers: { 'client-ip': '192.0.2.41' },
+    path: `/assets/histologia/${slug}_files/0/0_0.jpg`,
+    queryStringParameters: {}
+  });
+  assert.equal(subDirRes.statusCode, 404);
 });

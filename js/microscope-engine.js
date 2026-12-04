@@ -958,7 +958,6 @@ function renderizarMetadadosDaLamina() {
   const disciplinaEl  = document.getElementById("slideDisciplina");
   const topicoEl      = document.getElementById("slideTopicoMeta");
   const coloracaoEl   = document.getElementById("slideColoracao");
-  const stainDotEl    = document.getElementById("slideStainDot");
   const breadcrumb    = document.getElementById("viewerBreadcrumb");
   const breadcrumbDisc = document.getElementById("viewerBreadcrumbDisc");
   const breadcrumbTopic = document.getElementById("viewerBreadcrumbTopic");
@@ -982,13 +981,6 @@ function renderizarMetadadosDaLamina() {
   if (disciplinaEl) disciplinaEl.textContent = discNome.toUpperCase();
   if (topicoEl)     topicoEl.textContent     = topicoTexto;
   if (coloracaoEl)  coloracaoEl.textContent  = coloracaoLimpa;
-
-  if (stainDotEl) {
-    const isDesgaste = /desgaste/i.test(coloracaoLimpa);
-    stainDotEl.className = isDesgaste
-      ? "w-1.5 h-1.5 rounded-full bg-amber-600 shrink-0"
-      : "w-1.5 h-1.5 rounded-full bg-rose-500 shrink-0";
-  }
 
   if (breadcrumb) {
     breadcrumb.textContent = tituloLimpo;
@@ -3146,13 +3138,13 @@ function exibirErroMicroscopio(msg) {
       </div>
       <div class="space-y-1">
         <h3 class="text-sm font-semibold text-slate-900 tracking-wide">Falha no Carregamento</h3>
-        <p class="text-rose-600 text-xs font-mono max-w-sm leading-relaxed">${escaparHTML(String(msg || ""))}</p>
+        <p class="text-rose-600 text-xs font-sans max-w-sm leading-relaxed">${escaparHTML(String(msg || ""))}</p>
       </div>
       <div class="flex items-center gap-3 mt-3">
-        <button type="button" onclick="window.location.reload()" class="px-4 py-2 text-xs font-mono font-medium text-white bg-teal-700 hover:bg-teal-800 border border-teal-700 rounded-xl transition-all cursor-pointer shadow-sm">
+        <button type="button" onclick="window.location.reload()" class="px-4 py-2 text-xs font-sans font-medium text-white bg-teal-700 hover:bg-teal-800 border border-teal-700 rounded-xl transition-all cursor-pointer shadow-sm">
           Recarregar
         </button>
-        <a href="index.html" class="px-4 py-2 text-xs font-mono font-medium text-slate-700 hover:text-slate-950 bg-white hover:bg-slate-100 border border-slate-300 rounded-xl transition-all shadow-sm">
+        <a href="index.html" class="px-4 py-2 text-xs font-sans font-medium text-slate-700 hover:text-slate-950 bg-white hover:bg-slate-100 border border-slate-300 rounded-xl transition-all shadow-sm">
           Voltar ao Início
         </a>
       </div>
@@ -3905,17 +3897,12 @@ function formatarBadgeTecnica(rawMeta, maxMag) {
 
 function renderizarListaLaminarioRapido() {
   const listEl = document.getElementById("laminarioListaOpcoes");
-  const totalEl = document.getElementById("laminarioTotalBadge");
   if (!listEl) return;
 
   const activeId = resolverIdCanonicoSwitcher(laminaAtualData?.id || "");
-  if (totalEl) {
-    const n = _catalogoLaminasSwitcher.length;
-    totalEl.textContent = n > 0 ? `${n} ${n === 1 ? "lâmina" : "lâminas"}` : "Acervo";
-  }
 
   if (_catalogoLaminasSwitcher.length === 0) {
-    listEl.innerHTML = `<div class="p-4 text-center text-xs text-slate-400 font-mono">Carregando lâminas ativas...</div>`;
+    listEl.innerHTML = `<div class="p-4 text-center text-xs text-slate-400 font-sans">Carregando lâminas ativas...</div>`;
     return;
   }
 
@@ -3931,22 +3918,21 @@ function renderizarListaLaminarioRapido() {
       <button
         type="button"
         data-laminario-id="${idSafe}"
-        class="w-full flex items-center gap-3 p-2 rounded-xl border text-left transition-all cursor-pointer ${
+        class="w-full flex items-center gap-3 px-4 py-3 border-l-2 text-left transition-colors cursor-pointer ${
           isAtiva
-            ? "bg-teal-50/90 border-teal-300 shadow-2xs"
-            : "bg-white hover:bg-slate-50 border-slate-200/80 hover:border-slate-300"
+            ? "bg-slate-50/95 border-teal-700"
+            : "bg-white hover:bg-slate-50/80 border-transparent"
         }"
       >
-        <img ${thumb ? `src="${escaparHTML(thumb)}"` : "hidden"} alt="${nomeSafe}" class="w-14 h-10 rounded-lg object-cover border border-slate-200 shrink-0 bg-slate-100" />
+        <img ${thumb ? `src="${escaparHTML(thumb)}"` : "hidden"} alt="${nomeSafe}" onerror="this.style.display='none'" class="w-12 h-9 rounded-md object-cover border border-slate-200/80 shrink-0 bg-slate-100" />
         <div class="min-w-0 flex-1">
-          <div class="flex items-center justify-between gap-2">
-            <span class="text-xs font-bold ${isAtiva ? "text-teal-950" : "text-slate-900"} truncate">${nomeSafe}</span>
-            <span class="palas-mono-tech text-[10px] font-semibold px-1.5 py-0.5 rounded bg-slate-100 text-slate-700 border border-slate-200/80 shrink-0">${metaSafe}</span>
-          </div>
-          <p class="text-[11px] text-slate-500 truncate mt-0.5">${subSafe}</p>
+          <div class="text-[13px] font-semibold ${isAtiva ? "text-slate-950" : "text-slate-800"} truncate">${nomeSafe}</div>
+          <p class="text-[11px] text-slate-500 truncate mt-0.5 font-sans">${subSafe} &middot; ${metaSafe}</p>
         </div>
         ${isAtiva ? `
-          <span class="w-2 h-2 rounded-full bg-[#0f766e] shrink-0" title="Em visualização"></span>
+          <svg class="w-4 h-4 text-teal-700 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2.2" aria-label="Em visualização">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7"/>
+          </svg>
         ` : ""}
       </button>
     `;
@@ -4071,7 +4057,7 @@ function renderizarAcervoRelacionado() {
   if (!grid) return;
 
   if (_catalogoLaminasSwitcher.length === 0) {
-    grid.innerHTML = `<div class="col-span-full bg-white rounded-2xl border border-slate-200/80 p-6 text-center text-xs font-mono text-slate-400">Carregando lâminas ativas do acervo...</div>`;
+    grid.innerHTML = `<div class="col-span-full bg-white rounded-2xl border border-slate-200/80 p-6 text-center text-xs font-sans text-slate-400">Carregando lâminas ativas do acervo...</div>`;
     return;
   }
 
@@ -4101,7 +4087,7 @@ function renderizarAcervoRelacionado() {
           />
           <div class="pointer-events-none absolute inset-0 ring-1 ring-inset ring-slate-900/5"></div>
           <div class="absolute top-2.5 left-2.5 flex items-center gap-1.5">
-            <span class="bg-white/95 backdrop-blur-md text-slate-800 border border-slate-200/90 text-[10px] font-mono tabular-nums font-semibold px-2.5 py-1 rounded-md shadow-sm">
+            <span class="bg-white/95 backdrop-blur-md text-slate-800 border border-slate-200/90 text-[10px] font-sans tabular-nums font-semibold px-2.5 py-1 rounded-md shadow-sm">
               ${metaSafe}
             </span>
           </div>
@@ -4114,7 +4100,7 @@ function renderizarAcervoRelacionado() {
           </div>
           <div class="pt-2.5 border-t border-slate-100 flex items-center justify-between text-xs font-semibold text-teal-800 group-hover:text-teal-950 transition-colors">
             ${isAtiva
-              ? `<span class="inline-flex items-center gap-1.5 text-teal-800"><span class="relative flex h-2 w-2"><span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-teal-400 opacity-75"></span><span class="relative inline-flex rounded-full h-2 w-2 bg-teal-600"></span></span><span>Em visualização</span></span><span class="px-1.5 py-0.5 rounded bg-teal-50 border border-teal-700/15 font-mono text-[10px] tracking-wider uppercase text-teal-800">Ativa</span>`
+              ? `<span class="text-teal-800 font-semibold">Em visualização</span>`
               : `<span>Abrir no microscópio</span><span class="text-slate-400 group-hover:text-teal-800 transition-transform duration-200 group-hover:translate-x-0.5">&rarr;</span>`
             }
           </div>

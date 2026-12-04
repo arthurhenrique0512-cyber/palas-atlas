@@ -34,9 +34,9 @@
   <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,600;0,700;1,500;1,600&family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet">
 
   <!-- Folha de Estilos Tailwind Compilada + Estilos Customizados -->
-  <link rel="stylesheet" href="css/tailwind.min.css?v=20261123v10">
-  <link rel="stylesheet" href="css/styles.css?v=20261123v10">
-  <link rel="stylesheet" href="css/splash.css?v=20261123v10">
+  <link rel="stylesheet" href="css/tailwind.min.css?v=20261204v1">
+  <link rel="stylesheet" href="css/styles.css?v=20261204v1">
+  <link rel="stylesheet" href="css/splash.css?v=20261204v1">
 
   <script src="https://cdnjs.cloudflare.com/ajax/libs/openseadragon/4.1.0/openseadragon.min.js" defer></script>
   <script src="https://cdn.jsdelivr.net/gh/usnistgov/OpenSeadragonScalebar/openseadragon-scalebar.js" defer></script>
@@ -207,14 +207,13 @@
 
           <!-- BLOCO 1: NAVEGAÇÃO PRINCIPAL E MÓDULOS -->
           <div>
-            <span class="text-[10px] tracking-[0.25em] font-mono font-semibold text-slate-400 uppercase mb-3 px-3 block">Navegação Principal</span>
+            <span class="text-[11px] tracking-[0.14em] font-sans font-semibold text-slate-500 uppercase mb-3 px-3 block">Navegação Principal</span>
             
             <div class="space-y-1">
               <button
                 type="button"
                 onclick="window.App.navegarPara('pgHome'); window.App.fecharMenuLateral();"
                 class="flex items-center gap-3 group text-slate-800 hover:text-teal-800 hover:bg-slate-50 px-3.5 py-2.5 min-h-[44px] rounded-xl transition-all duration-200 text-sm font-medium cursor-pointer w-full text-left">
-                <span class="w-1.5 h-1.5 rounded-full bg-teal-600 shrink-0"></span>
                 <span>Início</span>
               </button>
 
@@ -222,53 +221,43 @@
                 type="button"
                 onclick="window.App.selecionarFrente('histologia'); window.App.fecharMenuLateral();"
                 class="flex items-center gap-3 group text-slate-700 hover:text-teal-800 hover:bg-slate-50 px-3.5 py-2.5 min-h-[44px] rounded-xl transition-all duration-200 text-sm font-medium cursor-pointer w-full text-left">
-                <span class="w-1.5 h-1.5 rounded-full bg-teal-600 transition-colors duration-200 shrink-0"></span>
                 <span>Histologia</span>
               </button>
 
               <button
                 type="button"
                 onclick="window.App.selecionarFrente('patologia'); window.App.fecharMenuLateral();"
-                class="flex items-center justify-between gap-2 group text-slate-600 hover:text-rose-700 hover:bg-slate-50 px-3.5 py-2.5 min-h-[44px] rounded-xl transition-all duration-200 text-sm font-medium cursor-pointer w-full text-left">
-                <span class="flex items-center gap-3">
-                  <span class="w-1.5 h-1.5 rounded-full bg-slate-300 group-hover:bg-rose-600 transition-colors duration-200 shrink-0"></span>
-                  <span>Patologia</span>
-                </span>
-                <span class="text-[10px] font-mono uppercase tracking-wider text-slate-400 bg-slate-100 px-1.5 py-0.5 rounded">Em breve</span>
+                class="flex items-center justify-between gap-2 group text-slate-600 hover:text-slate-900 hover:bg-slate-50 px-3.5 py-2.5 min-h-[44px] rounded-xl transition-all duration-200 text-sm font-medium cursor-pointer w-full text-left">
+                <span>Patologia</span>
+                <span class="text-[11px] font-sans font-normal text-slate-400">Em breve</span>
               </button>
 
               <button
                 type="button"
                 onclick="window.App.selecionarFrente('parasitologia'); window.App.fecharMenuLateral();"
-                class="flex items-center justify-between gap-2 group text-slate-600 hover:text-emerald-700 hover:bg-slate-50 px-3.5 py-2.5 min-h-[44px] rounded-xl transition-all duration-200 text-sm font-medium cursor-pointer w-full text-left">
-                <span class="flex items-center gap-3">
-                  <span class="w-1.5 h-1.5 rounded-full bg-slate-300 group-hover:bg-emerald-600 transition-colors duration-200 shrink-0"></span>
-                  <span>Parasitologia</span>
-                </span>
-                <span class="text-[10px] font-mono uppercase tracking-wider text-slate-400 bg-slate-100 px-1.5 py-0.5 rounded">Em breve</span>
+                class="flex items-center justify-between gap-2 group text-slate-600 hover:text-slate-900 hover:bg-slate-50 px-3.5 py-2.5 min-h-[44px] rounded-xl transition-all duration-200 text-sm font-medium cursor-pointer w-full text-left">
+                <span>Parasitologia</span>
+                <span class="text-[11px] font-sans font-normal text-slate-400">Em breve</span>
               </button>
 
               <button
                 type="button"
                 onclick="window.App.selecionarFrente('microbiologia'); window.App.fecharMenuLateral();"
-                class="flex items-center justify-between gap-2 group text-slate-600 hover:text-violet-700 hover:bg-slate-50 px-3.5 py-2.5 min-h-[44px] rounded-xl transition-all duration-200 text-sm font-medium cursor-pointer w-full text-left">
-                <span class="flex items-center gap-3">
-                  <span class="w-1.5 h-1.5 rounded-full bg-slate-300 group-hover:bg-violet-600 transition-colors duration-200 shrink-0"></span>
-                  <span>Microbiologia</span>
-                </span>
-                <span class="text-[10px] font-mono uppercase tracking-wider text-slate-400 bg-slate-100 px-1.5 py-0.5 rounded">Em breve</span>
+                class="flex items-center justify-between gap-2 group text-slate-600 hover:text-slate-900 hover:bg-slate-50 px-3.5 py-2.5 min-h-[44px] rounded-xl transition-all duration-200 text-sm font-medium cursor-pointer w-full text-left">
+                <span>Microbiologia</span>
+                <span class="text-[11px] font-sans font-normal text-slate-400">Em breve</span>
               </button>
             </div>
           </div>
 
           <!-- BLOCO 2: GUIA & FERRAMENTAS -->
           <div class="pt-5 border-t border-slate-200/80">
-            <span class="text-[10px] tracking-[0.25em] font-mono font-semibold text-slate-400 uppercase mb-3 px-3 block">Recursos & Guia</span>
+            <span class="text-[11px] tracking-[0.14em] font-sans font-semibold text-slate-500 uppercase mb-3 px-3 block">Recursos & Guia</span>
 
             <div class="space-y-1">
               <button
                 type="button"
-                onclick="window.App.fecharMenuLateral(); window.App.abrirModalAjuda();"
+                onclick="window.App.navegarPara('pgHome'); window.App.fecharMenuLateral(); setTimeout(() => { document.getElementById('secaoComoUsar')?.scrollIntoView({ behavior: 'smooth', block: 'start' }); }, 120);"
                 class="flex items-center gap-3 group text-slate-800 hover:text-teal-800 hover:bg-slate-50 px-3.5 py-2.5 min-h-[44px] rounded-xl transition-all duration-200 text-sm font-medium cursor-pointer w-full text-left">
                 <svg class="w-4 h-4 text-slate-400 group-hover:text-teal-600 transition-colors duration-200 shrink-0" fill="none" stroke="currentColor" stroke-width="1.75" viewBox="0 0 24 24">
                   <path stroke-linecap="round" stroke-linejoin="round" d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253"/>
@@ -302,7 +291,7 @@
 
           <!-- BLOCO 3: INSTITUCIONAL E DESENVOLVIMENTO -->
           <div class="pt-5 border-t border-slate-200/80">
-            <span class="text-[10px] tracking-[0.25em] font-mono font-semibold text-slate-400 uppercase mb-3 px-3 block">Sobre Nós</span>
+            <span class="text-[11px] tracking-[0.14em] font-sans font-semibold text-slate-500 uppercase mb-3 px-3 block">Sobre Nós</span>
             <p class="font-sans text-xs text-slate-500 leading-relaxed font-normal text-left px-3 mb-4">
               Projeto de estudantes de Medicina e orientação docente para disponibilizar lâminas reais de laboratório.
             </p>
@@ -332,7 +321,7 @@
         </div>
 
         <!-- Rodapé do Menu -->
-        <div class="pt-5 border-t border-slate-200/80 text-center text-[10px] text-slate-400 font-mono tracking-widest uppercase mt-6">
+        <div class="pt-5 border-t border-slate-200/80 text-center text-[11px] text-slate-500 font-sans tracking-wider uppercase mt-6">
           Palas Atlas
         </div>
       </aside>
@@ -345,10 +334,7 @@
       <!-- ============================================================
            PRIMEIRA FAIXA: APRESENTAÇÃO INSTITUCIONAL (LIGHT MODE CLARO)
       ============================================================ -->
-      <section id="secaoInstitucionalTopo" class="palas-surface-hero relative overflow-hidden pt-6 pb-8 sm:pt-9 sm:pb-11 lg:pt-10 lg:pb-11 xl:pt-12 xl:pb-12 border-b border-slate-200/80">
-
-        <!-- Iluminação suave puramente estética -->
-        <div class="pointer-events-none absolute -top-24 right-1/4 w-[500px] h-[500px] rounded-full bg-teal-500/5 blur-3xl"></div>
+      <section id="secaoInstitucionalTopo" class="palas-surface-hero relative overflow-hidden pt-8 pb-10 sm:pt-11 sm:pb-12 lg:pt-12 lg:pb-14 border-b border-slate-200/80">
 
         <!-- Marca d'água monumental da Coruja Palas Atlas -->
         <div class="pointer-events-none absolute left-1/2 -translate-x-1/2 lg:left-auto lg:translate-x-0 lg:-right-36 xl:-right-52 top-1/2 -translate-y-[48%] w-[360px] sm:w-[680px] lg:w-[1100px] xl:w-[1360px] aspect-square select-none text-teal-950 flex items-center justify-center overflow-hidden z-0" style="opacity: 0.038;" aria-hidden="true">
@@ -362,10 +348,10 @@
           <!-- Coluna Esquerda (lg:col-span-6): Tipografia Editorial Direta -->
           <div class="lg:col-span-6 flex flex-col items-start text-left justify-center">
 
-            <!-- Título Principal Editorial (Sans Geométrica + Serif Itálica) -->
-            <h1 class="text-[32px] sm:text-5xl lg:text-[46px] xl:text-[56px] font-serif font-extrabold tracking-[-0.03em] text-slate-950 leading-[1.08] text-left">
+            <!-- Título Principal Editorial (Sem itálico cursivo) -->
+            <h1 class="text-[32px] sm:text-5xl lg:text-[46px] xl:text-[54px] font-serif font-extrabold tracking-[-0.03em] text-slate-950 leading-[1.08] text-left">
               Atlas de Ciências<br />
-              <em class="inline-block font-semibold italic text-teal-900 text-[1.15em] leading-[1.04] tracking-[-0.01em] pr-1" style="font-family: 'Cormorant Garamond', Georgia, serif;">Morfológicas</em>
+              <span class="text-teal-900">Morfológicas</span>
             </h1>
 
             <!-- Subtítulo editorial direto -->
@@ -411,19 +397,13 @@
 
                 <div class="pointer-events-none absolute inset-0 ring-1 ring-inset ring-slate-900/10 rounded-[14px]"></div>
 
-                <!-- 4 Cantoneiras Ópticas de Retículo -->
-                <span class="palas-reticle-corner absolute top-2.5 left-2.5 border-t border-l rounded-tl-[2px]" aria-hidden="true"></span>
-                <span class="palas-reticle-corner absolute top-2.5 right-2.5 border-t border-r rounded-tr-[2px]" aria-hidden="true"></span>
-                <span class="palas-reticle-corner absolute bottom-2.5 left-2.5 border-b border-l rounded-bl-[2px]" aria-hidden="true"></span>
-                <span class="palas-reticle-corner absolute bottom-2.5 right-2.5 border-b border-r rounded-br-[2px]" aria-hidden="true"></span>
-
                 <!-- Lupa Circular Óptica 2.4x (Desktop) -->
                 <div
                   id="heroOpticalLoupe"
                   aria-hidden="true"
                   class="hidden lg:block pointer-events-none absolute top-0 left-0 z-30"
                 >
-                  <span class="absolute bottom-2 left-1/2 -translate-x-1/2 px-1.5 py-0.5 rounded bg-slate-950/75 text-white font-mono tabular-nums text-[9px] font-semibold tracking-wider leading-none border border-white/20">
+                  <span class="absolute bottom-2 left-1/2 -translate-x-1/2 px-1.5 py-0.5 rounded bg-slate-950/75 text-white font-sans tabular-nums text-[10px] font-semibold tracking-wider leading-none border border-white/20">
                     2.4&times;
                   </span>
                 </div>
@@ -435,15 +415,14 @@
                   <span id="heroSpecimenTitle" class="block text-xs sm:text-[13px] font-serif font-bold text-slate-900 truncate leading-snug">
                     Acervo em sincronização
                   </span>
-                  <span id="heroSpecimenMeta" class="block text-[10.5px] font-mono text-slate-500 truncate">
+                  <span id="heroSpecimenMeta" class="block text-[11px] font-sans text-slate-500 truncate">
                     Histologia &middot; Seleção horária
                   </span>
                 </div>
 
                 <div class="shrink-0 flex items-center gap-3">
-                  <span class="hidden sm:inline-flex items-center gap-1.5 text-[10px] font-mono uppercase tracking-wider text-slate-400">
-                    <span class="w-1.5 h-1.5 rounded-full bg-teal-600"></span>
-                    <span>Destaque da hora</span>
+                  <span class="hidden sm:inline text-[11px] font-sans text-slate-500">
+                    Destaque da hora
                   </span>
                   <a
                     id="heroSpecimenLink"
@@ -463,26 +442,22 @@
 
         <!-- Faixa Editorial de Especificações (4 Diferenciais em Tipografia Pura) -->
         <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 relative z-10">
-          <div class="mt-8 sm:mt-9 pt-5 sm:pt-6 border-t border-slate-900/[0.08] grid grid-cols-2 lg:grid-cols-4 gap-x-6 sm:gap-x-8 gap-y-4 text-left">
-            <div>
-              <span class="font-mono tabular-nums text-[10px] font-semibold text-teal-700/90 tracking-[0.16em]">01</span>
-              <h3 class="font-semibold text-slate-900 text-xs sm:text-[13px] mt-1">Cortes inteiros</h3>
-              <p class="text-[11px] sm:text-xs text-slate-600 leading-relaxed mt-0.5">Captura campo a campo para percorrer a lâmina completa, não apenas recortes isolados.</p>
+          <div class="mt-9 sm:mt-11 pt-6 sm:pt-7 border-t border-slate-200/90 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-y-5 sm:gap-x-8 lg:gap-0 lg:divide-x lg:divide-slate-200/80 text-left">
+            <div class="lg:pr-6">
+              <h3 class="font-serif font-semibold text-slate-900 text-sm tracking-[-0.01em]">Cortes inteiros</h3>
+              <p class="text-xs text-slate-600 leading-relaxed mt-1.5">Captura campo a campo para percorrer a lâmina completa, não apenas recortes isolados.</p>
             </div>
-            <div>
-              <span class="font-mono tabular-nums text-[10px] font-semibold text-teal-700/90 tracking-[0.16em]">02</span>
-              <h3 class="font-semibold text-slate-900 text-xs sm:text-[13px] mt-1">Técnicas de rotina</h3>
-              <p class="text-[11px] sm:text-xs text-slate-600 leading-relaxed mt-0.5">Coloração em H&amp;E e desgaste ósseo fiéis ao repertório das aulas práticas.</p>
+            <div class="lg:px-6">
+              <h3 class="font-serif font-semibold text-slate-900 text-sm tracking-[-0.01em]">Técnicas de rotina</h3>
+              <p class="text-xs text-slate-600 leading-relaxed mt-1.5">Coloração em H&amp;E e desgaste ósseo fiéis ao repertório das aulas práticas.</p>
             </div>
-            <div>
-              <span class="font-mono tabular-nums text-[10px] font-semibold text-teal-700/90 tracking-[0.16em]">03</span>
-              <h3 class="font-semibold text-slate-900 text-xs sm:text-[13px] mt-1">Marcações no corte</h3>
-              <p class="text-[11px] sm:text-xs text-slate-600 leading-relaxed mt-0.5">Clique nos termos do texto para focar estruturas ou oculte os pinos para treinar.</p>
+            <div class="lg:px-6">
+              <h3 class="font-serif font-semibold text-slate-900 text-sm tracking-[-0.01em]">Marcações no corte</h3>
+              <p class="text-xs text-slate-600 leading-relaxed mt-1.5">Clique nos termos do texto para focar estruturas ou oculte os pinos para treinar.</p>
             </div>
-            <div>
-              <span class="font-mono tabular-nums text-[10px] font-semibold text-teal-700/90 tracking-[0.16em]">04</span>
-              <h3 class="font-semibold text-slate-900 text-xs sm:text-[13px] mt-1">Curadoria acadêmica</h3>
-              <p class="text-[11px] sm:text-xs text-slate-600 leading-relaxed mt-0.5">Construído na graduação em Medicina com orientação docente e acesso livre.</p>
+            <div class="lg:pl-6">
+              <h3 class="font-serif font-semibold text-slate-900 text-sm tracking-[-0.01em]">Curadoria acadêmica</h3>
+              <p class="text-xs text-slate-600 leading-relaxed mt-1.5">Construído na graduação em Medicina com orientação docente e acesso livre.</p>
             </div>
           </div>
         </div>
@@ -491,18 +466,12 @@
       <!-- ============================================================
            SEGUNDA FAIXA: CONSOLE DE BUSCA + VITRINE DE LÂMINAS
       ============================================================ -->
-      <section id="secaoBuscaVitrine" class="relative bg-[#f8fafc] border-b border-slate-200/80 py-8 sm:py-10 lg:py-12 overflow-visible z-20">
-
-        <!-- Malha Arquitetônica Limpa Contínua -->
-        <div class="absolute inset-0 pointer-events-none z-0 overflow-hidden" aria-hidden="true">
-          <div id="homeBgGrid" class="palas-grid-micrometer absolute inset-0"></div>
-          <div id="homeBgGlow" class="absolute -top-24 -left-24 w-[520px] h-[520px] rounded-full bg-[radial-gradient(circle,_rgba(15,118,110,0.06)_0%,_transparent_70%)]"></div>
-        </div>
+      <section id="secaoBuscaVitrine" class="relative bg-[#f2f4f7] border-b border-slate-200/80 py-8 sm:py-10 lg:py-12 overflow-visible z-20">
 
         <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 relative z-10">
 
           <!-- Console Integrado: Busca à esquerda + Vitrine de Lâminas à direita -->
-          <div class="palas-console-panel bg-white rounded-[22px] sm:rounded-[28px] border border-slate-200/80 shadow-[0_12px_40px_rgb(15,23,42,0.04)] p-3.5 sm:p-7 lg:p-8">
+          <div class="palas-console-panel bg-white rounded-[22px] sm:rounded-[28px] border border-slate-200/80 shadow-[0_12px_40px_rgb(15,23,42,0.04)] p-4 sm:p-7 lg:p-8">
             <div class="grid grid-cols-1 lg:grid-cols-12 gap-7 sm:gap-10 lg:gap-12 items-center">
 
               <!-- Coluna Busca (lg:col-span-5 lg:order-2): Busca + Atalhos de Disciplinas -->
@@ -517,14 +486,14 @@
 
                 <!-- Barra de Busca Integrada -->
                 <div class="w-full max-w-xl relative z-30 group" id="global-search-container">
-                  <div class="absolute inset-y-0 left-3.5 sm:left-4 flex items-center pointer-events-none text-slate-400 group-focus-within:text-teal-700 transition-colors z-20">
-                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.75" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"></path></svg>
+                  <div class="absolute inset-y-0 left-3 sm:left-4 flex items-center pointer-events-none text-slate-500 group-focus-within:text-teal-700 transition-colors z-20">
+                    <svg class="w-4 h-4 sm:w-5 sm:h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.75" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"></path></svg>
                   </div>
-                  <input type="text" id="global-search-input" name="palas_atlas_search" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" class="palas-input-recessed w-full bg-white border border-slate-200/90 focus:border-teal-700 rounded-xl py-3.5 sm:py-4 pl-11 sm:pl-12 pr-11 sm:pr-12 text-sm text-slate-900 placeholder-slate-400 outline-none transition-all relative z-10 shadow-sm focus:shadow-[0_14px_32px_-6px_rgba(15,118,110,0.14)]" placeholder="Buscar lâmina, tecido ou coloração...">
+                  <input type="text" id="global-search-input" name="palas_atlas_search" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" class="palas-input-recessed w-full bg-white border border-slate-200/90 focus:border-teal-700 rounded-xl py-3.5 sm:py-4 pl-9 sm:pl-12 pr-8 sm:pr-12 text-[12.5px] sm:text-sm text-slate-900 placeholder-slate-500 outline-none transition-all relative z-10 shadow-sm focus:shadow-[0_14px_32px_-6px_rgba(15,118,110,0.14)]" placeholder="Buscar lâmina, tecido ou coloração...">
 
-                  <kbd id="global-search-kbd" class="pointer-events-none hidden sm:inline-flex items-center justify-center absolute right-3.5 top-1/2 -translate-y-1/2 px-1.5 py-0.5 rounded-md bg-slate-100 border border-slate-200/90 text-[10px] font-mono font-semibold text-slate-400 z-20" aria-hidden="true">/</kbd>
+                  <kbd id="global-search-kbd" class="pointer-events-none hidden sm:inline-flex items-center justify-center absolute right-3.5 top-1/2 -translate-y-1/2 px-1.5 py-0.5 rounded-md bg-slate-100 border border-slate-200/90 text-[10px] font-sans font-semibold text-slate-500 z-20" aria-hidden="true">/</kbd>
 
-                  <button type="button" id="global-search-clear" class="absolute inset-y-0 right-4 hidden items-center text-slate-400 hover:text-slate-800 transition-colors cursor-pointer z-20" aria-label="Limpar busca">
+                  <button type="button" id="global-search-clear" class="absolute inset-y-0 right-3 sm:right-4 hidden items-center text-slate-500 hover:text-slate-800 transition-colors cursor-pointer z-20" aria-label="Limpar busca">
                     <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path></svg>
                   </button>
 
@@ -533,7 +502,7 @@
                       <ul id="global-search-results" class="flex flex-col"></ul>
                       <div id="global-search-empty" class="hidden p-5 text-center space-y-1">
                         <p class="text-slate-700 text-sm font-medium">Nenhuma lâmina encontrada.</p>
-                        <p class="text-slate-400 text-xs">Tente buscar por &ldquo;osso&rdquo;, &ldquo;pele&rdquo; ou &ldquo;H&amp;E&rdquo;.</p>
+                        <p class="text-slate-500 text-xs">Tente buscar por &ldquo;osso&rdquo;, &ldquo;pele&rdquo; ou &ldquo;H&amp;E&rdquo;.</p>
                       </div>
                     </div>
                   </div>
@@ -541,14 +510,13 @@
 
                 <!-- Atalhos de Disciplinas -->
                 <div class="pt-4 sm:pt-5 flex flex-wrap items-center gap-2 text-xs text-slate-500 font-sans">
-                  <span class="text-[11px] font-mono uppercase tracking-wider text-slate-400">Atalhos:</span>
+                  <span class="text-xs font-sans text-slate-500">Atalhos:</span>
                   <button type="button" onclick="window.App.selecionarFrente('histologia')" class="inline-flex items-center gap-1.5 px-3 py-1.5 sm:px-2.5 sm:py-1 rounded-lg bg-teal-50/80 hover:bg-teal-100/80 text-teal-900 border border-teal-700/20 transition-colors text-xs font-semibold cursor-pointer shadow-2xs">
-                    <span class="w-1.5 h-1.5 rounded-full bg-teal-600 shrink-0" aria-hidden="true"></span>
                     <span>Histologia</span>
                   </button>
-                  <button type="button" onclick="window.App.selecionarFrente('patologia')" class="px-3 py-1.5 sm:px-2.5 sm:py-1 rounded-lg bg-slate-50/80 hover:bg-white text-slate-400 hover:text-slate-600 border border-dashed border-slate-200/90 transition-colors text-xs font-medium cursor-pointer" title="Em preparação">Patologia</button>
-                  <button type="button" onclick="window.App.selecionarFrente('parasitologia')" class="px-3 py-1.5 sm:px-2.5 sm:py-1 rounded-lg bg-slate-50/80 hover:bg-white text-slate-400 hover:text-slate-600 border border-dashed border-slate-200/90 transition-colors text-xs font-medium cursor-pointer" title="Em preparação">Parasitologia</button>
-                  <button type="button" onclick="window.App.selecionarFrente('microbiologia')" class="px-3 py-1.5 sm:px-2.5 sm:py-1 rounded-lg bg-slate-50/80 hover:bg-white text-slate-400 hover:text-slate-600 border border-dashed border-slate-200/90 transition-colors text-xs font-medium cursor-pointer" title="Em preparação">Microbiologia</button>
+                  <button type="button" onclick="window.App.selecionarFrente('patologia')" class="px-3 py-1.5 sm:px-2.5 sm:py-1 rounded-lg bg-slate-50/80 hover:bg-white text-slate-500 hover:text-slate-700 border border-dashed border-slate-200/90 transition-colors text-xs font-medium cursor-pointer" title="Em preparação">Patologia</button>
+                  <button type="button" onclick="window.App.selecionarFrente('parasitologia')" class="px-3 py-1.5 sm:px-2.5 sm:py-1 rounded-lg bg-slate-50/80 hover:bg-white text-slate-500 hover:text-slate-700 border border-dashed border-slate-200/90 transition-colors text-xs font-medium cursor-pointer" title="Em preparação">Parasitologia</button>
+                  <button type="button" onclick="window.App.selecionarFrente('microbiologia')" class="px-3 py-1.5 sm:px-2.5 sm:py-1 rounded-lg bg-slate-50/80 hover:bg-white text-slate-500 hover:text-slate-700 border border-dashed border-slate-200/90 transition-colors text-xs font-medium cursor-pointer" title="Em preparação">Microbiologia</button>
                 </div>
 
               </div>
@@ -614,7 +582,7 @@
                           </svg>
                         </button>
 
-                        <span id="vitrineCounter" class="font-mono tabular-nums min-w-[3.6rem] text-center text-[11px] tracking-wider text-white font-semibold px-1.5 whitespace-nowrap">00 / 00</span>
+                        <span id="vitrineCounter" class="font-sans tabular-nums min-w-[3.4rem] text-center text-[11px] tracking-wider text-white font-semibold px-1.5 whitespace-nowrap">00 / 00</span>
 
                         <button
                           type="button"
@@ -656,24 +624,18 @@
             </p>
           </div>
 
-          <!-- CARD DE DESTAQUE PRINCIPAL: HISTOLOGIA (MONOGRAFIA EDITORIAL LIMPA) -->
+          <!-- CARD DE DESTAQUE PRINCIPAL: HISTOLOGIA -->
           <div id="cardDestaqueHistologia" onclick="window.App.toggleAccordionDisciplinas('histologia')" class="palas-card-monograph-dark relative overflow-hidden group text-white rounded-2xl sm:rounded-3xl p-6 sm:p-8 lg:p-10 cursor-pointer flex flex-col justify-between gap-5 sm:gap-6 select-none">
 
             <div class="relative z-10 flex flex-col md:flex-row md:items-start justify-between gap-4 sm:gap-6">
               <div class="max-w-2xl">
-                <div class="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-                  <h3 class="text-white font-serif text-2xl sm:text-3xl font-bold tracking-tight">Histologia</h3>
-                  <span class="inline-flex items-center gap-1.5 text-[11px] font-mono text-teal-300/90 font-medium">
-                    <span class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>
-                    <span id="histologiaCountBadge">8 módulos</span>
-                  </span>
-                </div>
-                <p class="mt-2 text-slate-300 text-sm sm:text-base max-w-2xl leading-relaxed font-sans">
+                <h3 class="text-white font-serif text-2xl sm:text-3xl font-bold tracking-tight">Histologia</h3>
+                <p class="mt-2 text-slate-200 text-sm sm:text-base max-w-2xl leading-relaxed font-sans">
                   Resumo teórico por tecido e acesso às lâminas digitalizadas de cada módulo.
                 </p>
               </div>
 
-              <div class="inline-flex items-center gap-2 text-xs sm:text-[13px] font-semibold text-teal-300 group-hover:text-white transition-colors shrink-0 md:mt-1.5">
+              <div class="inline-flex items-center gap-2 text-xs sm:text-[13px] font-semibold text-teal-200 group-hover:text-white transition-colors shrink-0 md:mt-1.5">
                 <span id="btnTxtHistologia">Ver módulos</span>
                 <svg id="arrowIconHistologia" class="w-4 h-4 transition-transform duration-300" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
                   <path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7"/>
@@ -681,33 +643,24 @@
               </div>
             </div>
 
-            <!-- Lista limpa em linha dos 8 módulos (pontos acesos dinamicamente apenas onde há lâmina ativa) -->
-            <div class="relative z-10 mt-1 sm:mt-2 lg:mt-4 pt-4 sm:pt-5 border-t border-white/10 text-xs sm:text-sm font-medium leading-relaxed flex flex-wrap items-center gap-x-2.5 gap-y-1.5">
-              <button type="button" data-home-module-topic="epitelial" onclick="event.stopPropagation(); window.App.abrirTopico('epitelial', 'histologia');" class="inline-flex items-center gap-1.5 text-slate-300 hover:text-white px-1.5 py-0.5 -mx-1 rounded-md hover:bg-white/10 transition-colors cursor-pointer bg-transparent border-0"><span data-topic-dot class="hidden w-1.5 h-1.5 rounded-full bg-teal-400 shrink-0" aria-hidden="true"></span><span>Epitelial</span></button>
-              <span class="text-teal-500/60 select-none" aria-hidden="true">&bull;</span>
-              <button type="button" data-home-module-topic="conjuntivo" onclick="event.stopPropagation(); window.App.abrirTopico('conjuntivo', 'histologia');" class="inline-flex items-center gap-1.5 text-slate-300 hover:text-white px-1.5 py-0.5 -mx-1 rounded-md hover:bg-white/10 transition-colors cursor-pointer bg-transparent border-0"><span data-topic-dot class="hidden w-1.5 h-1.5 rounded-full bg-teal-400 shrink-0" aria-hidden="true"></span><span>Conjuntivo</span></button>
-              <span class="text-teal-500/60 select-none" aria-hidden="true">&bull;</span>
-              <button type="button" data-home-module-topic="adiposo" onclick="event.stopPropagation(); window.App.abrirTopico('adiposo', 'histologia');" class="inline-flex items-center gap-1.5 text-slate-300 hover:text-white px-1.5 py-0.5 -mx-1 rounded-md hover:bg-white/10 transition-colors cursor-pointer bg-transparent border-0"><span data-topic-dot class="hidden w-1.5 h-1.5 rounded-full bg-teal-400 shrink-0" aria-hidden="true"></span><span>Adiposo</span></button>
-              <span class="text-teal-500/60 select-none" aria-hidden="true">&bull;</span>
-              <button type="button" data-home-module-topic="cartilaginoso" onclick="event.stopPropagation(); window.App.abrirTopico('cartilaginoso', 'histologia');" class="inline-flex items-center gap-1.5 text-slate-300 hover:text-white px-1.5 py-0.5 -mx-1 rounded-md hover:bg-white/10 transition-colors cursor-pointer bg-transparent border-0"><span data-topic-dot class="hidden w-1.5 h-1.5 rounded-full bg-teal-400 shrink-0" aria-hidden="true"></span><span>Cartilaginoso</span></button>
-              <span class="text-teal-500/60 select-none" aria-hidden="true">&bull;</span>
-              <button type="button" data-home-module-topic="osseo" onclick="event.stopPropagation(); window.App.abrirTopico('osseo', 'histologia');" class="inline-flex items-center gap-1.5 text-slate-300 hover:text-white px-1.5 py-0.5 -mx-1 rounded-md hover:bg-white/10 transition-colors cursor-pointer bg-transparent border-0"><span data-topic-dot class="hidden w-1.5 h-1.5 rounded-full bg-teal-400 shrink-0" aria-hidden="true"></span><span>Ósseo</span></button>
-              <span class="text-teal-500/60 select-none" aria-hidden="true">&bull;</span>
-              <button type="button" data-home-module-topic="nervoso" onclick="event.stopPropagation(); window.App.abrirTopico('nervoso', 'histologia');" class="inline-flex items-center gap-1.5 text-slate-300 hover:text-white px-1.5 py-0.5 -mx-1 rounded-md hover:bg-white/10 transition-colors cursor-pointer bg-transparent border-0"><span data-topic-dot class="hidden w-1.5 h-1.5 rounded-full bg-teal-400 shrink-0" aria-hidden="true"></span><span>Nervoso</span></button>
-              <span class="text-teal-500/60 select-none" aria-hidden="true">&bull;</span>
-              <button type="button" data-home-module-topic="muscular" onclick="event.stopPropagation(); window.App.abrirTopico('muscular', 'histologia');" class="inline-flex items-center gap-1.5 text-slate-300 hover:text-white px-1.5 py-0.5 -mx-1 rounded-md hover:bg-white/10 transition-colors cursor-pointer bg-transparent border-0"><span data-topic-dot class="hidden w-1.5 h-1.5 rounded-full bg-teal-400 shrink-0" aria-hidden="true"></span><span>Muscular</span></button>
-              <span class="text-teal-500/60 select-none" aria-hidden="true">&bull;</span>
-              <button type="button" data-home-module-topic="circulatorio" onclick="event.stopPropagation(); window.App.abrirTopico('circulatorio', 'histologia');" class="inline-flex items-center gap-1.5 text-slate-300 hover:text-white px-1.5 py-0.5 -mx-1 rounded-md hover:bg-white/10 transition-colors cursor-pointer bg-transparent border-0"><span data-topic-dot class="hidden w-1.5 h-1.5 rounded-full bg-teal-400 shrink-0" aria-hidden="true"></span><span>Circulatório</span></button>
+            <!-- Lista discreta em linha dos 8 módulos -->
+            <div class="relative z-10 mt-1 sm:mt-2 lg:mt-4 pt-4 sm:pt-5 border-t border-white/10 text-xs sm:text-[13px] font-normal leading-relaxed flex flex-wrap items-center gap-x-4 sm:gap-x-5 gap-y-1.5">
+              <button type="button" data-home-module-topic="epitelial" onclick="event.stopPropagation(); window.App.abrirTopico('epitelial', 'histologia');" class="text-white/45 hover:text-white/90 px-0.5 py-0.5 transition-colors cursor-pointer bg-transparent border-0">Epitelial</button>
+              <button type="button" data-home-module-topic="conjuntivo" onclick="event.stopPropagation(); window.App.abrirTopico('conjuntivo', 'histologia');" class="text-white/45 hover:text-white/90 px-0.5 py-0.5 transition-colors cursor-pointer bg-transparent border-0">Conjuntivo</button>
+              <button type="button" data-home-module-topic="adiposo" onclick="event.stopPropagation(); window.App.abrirTopico('adiposo', 'histologia');" class="text-white/45 hover:text-white/90 px-0.5 py-0.5 transition-colors cursor-pointer bg-transparent border-0">Adiposo</button>
+              <button type="button" data-home-module-topic="cartilaginoso" onclick="event.stopPropagation(); window.App.abrirTopico('cartilaginoso', 'histologia');" class="text-white/45 hover:text-white/90 px-0.5 py-0.5 transition-colors cursor-pointer bg-transparent border-0">Cartilaginoso</button>
+              <button type="button" data-home-module-topic="osseo" onclick="event.stopPropagation(); window.App.abrirTopico('osseo', 'histologia');" class="text-white/45 hover:text-white/90 px-0.5 py-0.5 transition-colors cursor-pointer bg-transparent border-0">Ósseo</button>
+              <button type="button" data-home-module-topic="nervoso" onclick="event.stopPropagation(); window.App.abrirTopico('nervoso', 'histologia');" class="text-white/45 hover:text-white/90 px-0.5 py-0.5 transition-colors cursor-pointer bg-transparent border-0">Nervoso</button>
+              <button type="button" data-home-module-topic="muscular" onclick="event.stopPropagation(); window.App.abrirTopico('muscular', 'histologia');" class="text-white/45 hover:text-white/90 px-0.5 py-0.5 transition-colors cursor-pointer bg-transparent border-0">Muscular</button>
+              <button type="button" data-home-module-topic="circulatorio" onclick="event.stopPropagation(); window.App.abrirTopico('circulatorio', 'histologia');" class="text-white/45 hover:text-white/90 px-0.5 py-0.5 transition-colors cursor-pointer bg-transparent border-0">Circulatório</button>
             </div>
-
-            <div class="pointer-events-none absolute -bottom-16 -right-16 w-64 h-64 rounded-full bg-teal-500/10 blur-2xl"></div>
           </div>
 
           <!-- ACCORDION COM OS 8 MÓDULOS DE HISTOLOGIA NA HOME -->
           <div id="accordionContainerHistologia" class="palas-console-panel hidden overflow-hidden transition-all duration-300 animate-fade-in-up mt-3 rounded-2xl border border-slate-300/80 shadow-lg">
             <div class="overflow-hidden">
               <!-- Item 01 -->
-              <div onclick="window.App.abrirTopico('epitelial', 'histologia')" class="accordion-item-row px-4 sm:px-8 py-3.5 sm:py-4.5 cursor-pointer flex items-center justify-between gap-3 sm:gap-4 group">
+              <div onclick="window.App.abrirTopico('epitelial', 'histologia')" class="accordion-item-row px-4 sm:px-8 py-3.5 sm:py-5 cursor-pointer flex items-center justify-between gap-3 sm:gap-4 group">
                 <div class="flex items-center gap-3 sm:gap-6 min-w-0">
                   <span class="accordion-num text-xs sm:text-sm select-none">01</span>
                   <span class="accordion-sep shrink-0"></span>
@@ -718,7 +671,7 @@
                 </span>
               </div>
               <!-- Item 02 -->
-              <div onclick="window.App.abrirTopico('conjuntivo', 'histologia')" class="accordion-item-row px-4 sm:px-8 py-3.5 sm:py-4.5 cursor-pointer flex items-center justify-between gap-3 sm:gap-4 group">
+              <div onclick="window.App.abrirTopico('conjuntivo', 'histologia')" class="accordion-item-row px-4 sm:px-8 py-3.5 sm:py-5 cursor-pointer flex items-center justify-between gap-3 sm:gap-4 group">
                 <div class="flex items-center gap-3 sm:gap-6 min-w-0">
                   <span class="accordion-num text-xs sm:text-sm select-none">02</span>
                   <span class="accordion-sep shrink-0"></span>
@@ -729,7 +682,7 @@
                 </span>
               </div>
               <!-- Item 03 -->
-              <div onclick="window.App.abrirTopico('adiposo', 'histologia')" class="accordion-item-row px-4 sm:px-8 py-3.5 sm:py-4.5 cursor-pointer flex items-center justify-between gap-3 sm:gap-4 group">
+              <div onclick="window.App.abrirTopico('adiposo', 'histologia')" class="accordion-item-row px-4 sm:px-8 py-3.5 sm:py-5 cursor-pointer flex items-center justify-between gap-3 sm:gap-4 group">
                 <div class="flex items-center gap-3 sm:gap-6 min-w-0">
                   <span class="accordion-num text-xs sm:text-sm select-none">03</span>
                   <span class="accordion-sep shrink-0"></span>
@@ -740,7 +693,7 @@
                 </span>
               </div>
               <!-- Item 04 -->
-              <div onclick="window.App.abrirTopico('cartilaginoso', 'histologia')" class="accordion-item-row px-4 sm:px-8 py-3.5 sm:py-4.5 cursor-pointer flex items-center justify-between gap-3 sm:gap-4 group">
+              <div onclick="window.App.abrirTopico('cartilaginoso', 'histologia')" class="accordion-item-row px-4 sm:px-8 py-3.5 sm:py-5 cursor-pointer flex items-center justify-between gap-3 sm:gap-4 group">
                 <div class="flex items-center gap-3 sm:gap-6 min-w-0">
                   <span class="accordion-num text-xs sm:text-sm select-none">04</span>
                   <span class="accordion-sep shrink-0"></span>
@@ -751,7 +704,7 @@
                 </span>
               </div>
               <!-- Item 05 -->
-              <div onclick="window.App.abrirTopico('osseo', 'histologia')" class="accordion-item-row px-4 sm:px-8 py-3.5 sm:py-4.5 cursor-pointer flex items-center justify-between gap-3 sm:gap-4 group">
+              <div onclick="window.App.abrirTopico('osseo', 'histologia')" class="accordion-item-row px-4 sm:px-8 py-3.5 sm:py-5 cursor-pointer flex items-center justify-between gap-3 sm:gap-4 group">
                 <div class="flex items-center gap-3 sm:gap-6 min-w-0">
                   <span class="accordion-num text-xs sm:text-sm select-none">05</span>
                   <span class="accordion-sep shrink-0"></span>
@@ -762,7 +715,7 @@
                 </span>
               </div>
               <!-- Item 06 -->
-              <div onclick="window.App.abrirTopico('nervoso', 'histologia')" class="accordion-item-row px-4 sm:px-8 py-3.5 sm:py-4.5 cursor-pointer flex items-center justify-between gap-3 sm:gap-4 group">
+              <div onclick="window.App.abrirTopico('nervoso', 'histologia')" class="accordion-item-row px-4 sm:px-8 py-3.5 sm:py-5 cursor-pointer flex items-center justify-between gap-3 sm:gap-4 group">
                 <div class="flex items-center gap-3 sm:gap-6 min-w-0">
                   <span class="accordion-num text-xs sm:text-sm select-none">06</span>
                   <span class="accordion-sep shrink-0"></span>
@@ -773,7 +726,7 @@
                 </span>
               </div>
               <!-- Item 07 -->
-              <div onclick="window.App.abrirTopico('muscular', 'histologia')" class="accordion-item-row px-4 sm:px-8 py-3.5 sm:py-4.5 cursor-pointer flex items-center justify-between gap-3 sm:gap-4 group">
+              <div onclick="window.App.abrirTopico('muscular', 'histologia')" class="accordion-item-row px-4 sm:px-8 py-3.5 sm:py-5 cursor-pointer flex items-center justify-between gap-3 sm:gap-4 group">
                 <div class="flex items-center gap-3 sm:gap-6 min-w-0">
                   <span class="accordion-num text-xs sm:text-sm select-none">07</span>
                   <span class="accordion-sep shrink-0"></span>
@@ -784,7 +737,7 @@
                 </span>
               </div>
               <!-- Item 08 -->
-              <div onclick="window.App.abrirTopico('circulatorio', 'histologia')" class="accordion-item-row px-4 sm:px-8 py-3.5 sm:py-4.5 cursor-pointer flex items-center justify-between gap-3 sm:gap-4 group">
+              <div onclick="window.App.abrirTopico('circulatorio', 'histologia')" class="accordion-item-row px-4 sm:px-8 py-3.5 sm:py-5 cursor-pointer flex items-center justify-between gap-3 sm:gap-4 group">
                 <div class="flex items-center gap-3 sm:gap-6 min-w-0">
                   <span class="accordion-num text-xs sm:text-sm select-none">08</span>
                   <span class="accordion-sep shrink-0"></span>
@@ -797,18 +750,14 @@
             </div>
           </div>
 
-          <!-- DEMAIS DISCIPLINAS (SEM TÓPICOS, EM PREPARAÇÃO) -->
+          <!-- DEMAIS DISCIPLINAS (SEM CORES CHAMATIVAS, EM PREPARAÇÃO) -->
           <div id="cardsOutrasDisciplinas" class="mt-5 sm:mt-6 grid grid-cols-1 md:grid-cols-3 gap-4 lg:gap-5">
 
             <!-- Patologia -->
-            <div data-disciplina-card="patologia" class="relative overflow-hidden palas-card-tactile rounded-2xl bg-[#fbfcfd] border border-slate-200/90 p-5 sm:p-6 flex flex-col justify-between gap-2.5 transition-all duration-300">
-              <span class="pointer-events-none absolute top-0 inset-x-0 h-[2px] bg-rose-500/35" aria-hidden="true"></span>
-              <div class="flex items-center justify-between gap-3">
+            <div data-disciplina-card="patologia" class="palas-card-tactile rounded-2xl bg-[#fbfcfd] border border-slate-200/90 p-5 sm:p-6 flex flex-col justify-between gap-2 transition-all duration-200">
+              <div class="flex items-baseline justify-between gap-3">
                 <h4 class="font-serif text-lg font-bold text-slate-900">Patologia</h4>
-                <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-white border border-slate-200/80 text-[10px] font-mono uppercase tracking-wider text-slate-500 shrink-0">
-                  <span class="w-1.5 h-1.5 rounded-full bg-rose-500"></span>
-                  <span>Em breve</span>
-                </span>
+                <span class="text-xs font-sans font-normal text-slate-500 shrink-0">Em breve</span>
               </div>
               <p class="text-xs text-slate-600 leading-relaxed font-sans">
                 Acervo de lâminas patológicas em preparação.
@@ -816,14 +765,10 @@
             </div>
 
             <!-- Parasitologia -->
-            <div data-disciplina-card="parasitologia" class="relative overflow-hidden palas-card-tactile rounded-2xl bg-[#fbfcfd] border border-slate-200/90 p-5 sm:p-6 flex flex-col justify-between gap-2.5 transition-all duration-300">
-              <span class="pointer-events-none absolute top-0 inset-x-0 h-[2px] bg-emerald-500/35" aria-hidden="true"></span>
-              <div class="flex items-center justify-between gap-3">
+            <div data-disciplina-card="parasitologia" class="palas-card-tactile rounded-2xl bg-[#fbfcfd] border border-slate-200/90 p-5 sm:p-6 flex flex-col justify-between gap-2 transition-all duration-200">
+              <div class="flex items-baseline justify-between gap-3">
                 <h4 class="font-serif text-lg font-bold text-slate-900">Parasitologia</h4>
-                <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-white border border-slate-200/80 text-[10px] font-mono uppercase tracking-wider text-slate-500 shrink-0">
-                  <span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
-                  <span>Em breve</span>
-                </span>
+                <span class="text-xs font-sans font-normal text-slate-500 shrink-0">Em breve</span>
               </div>
               <p class="text-xs text-slate-600 leading-relaxed font-sans">
                 Acervo de parasitos de interesse médico em preparação.
@@ -831,14 +776,10 @@
             </div>
 
             <!-- Microbiologia -->
-            <div data-disciplina-card="microbiologia" class="relative overflow-hidden palas-card-tactile rounded-2xl bg-[#fbfcfd] border border-slate-200/90 p-5 sm:p-6 flex flex-col justify-between gap-2.5 transition-all duration-300">
-              <span class="pointer-events-none absolute top-0 inset-x-0 h-[2px] bg-violet-500/35" aria-hidden="true"></span>
-              <div class="flex items-center justify-between gap-3">
+            <div data-disciplina-card="microbiologia" class="palas-card-tactile rounded-2xl bg-[#fbfcfd] border border-slate-200/90 p-5 sm:p-6 flex flex-col justify-between gap-2 transition-all duration-200">
+              <div class="flex items-baseline justify-between gap-3">
                 <h4 class="font-serif text-lg font-bold text-slate-900">Microbiologia</h4>
-                <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-white border border-slate-200/80 text-[10px] font-mono uppercase tracking-wider text-slate-500 shrink-0">
-                  <span class="w-1.5 h-1.5 rounded-full bg-violet-500"></span>
-                  <span>Em breve</span>
-                </span>
+                <span class="text-xs font-sans font-normal text-slate-500 shrink-0">Em breve</span>
               </div>
               <p class="text-xs text-slate-600 leading-relaxed font-sans">
                 Acervo de bactérias e fungos em preparação.
@@ -851,62 +792,24 @@
       </section>
 
       <!-- ============================================================
-           QUARTA FAIXA: LÂMINAS POPULARES (MÁX. 4 VISÍVEIS + ROTAÇÃO)
+           QUARTA FAIXA: LÂMINAS POPULARES (MÁX. 5 MAIS ACESSADAS)
       ============================================================ -->
       <div id="laminas" class="scroll-mt-24"></div>
-      <section id="secaoLaminasPopulares" class="w-full bg-[#f8fafc] border-b border-slate-200/80 py-12 sm:py-16 lg:py-20 relative z-10 scroll-mt-24">
+      <section id="secaoLaminasPopulares" class="w-full bg-[#f4f6f8] border-b border-slate-200/80 py-12 sm:py-16 lg:py-20 relative z-10 scroll-mt-24">
         <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
 
-          <div class="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-7 pb-5 border-b border-slate-200/80">
-            <div>
-              <h2 class="font-serif text-2xl sm:text-3xl font-extrabold text-slate-950 tracking-[-0.02em]">
-                Lâminas populares
-              </h2>
-              <div class="flex flex-wrap items-center gap-x-2.5 gap-y-1 mt-1">
-                <p class="text-sm text-slate-600">
-                  Preparações digitalizadas do acervo para consulta imediata ao microscópio.
-                </p>
-                <span class="hidden sm:inline text-slate-300" aria-hidden="true">&middot;</span>
-                <span id="homeSlidesCountLabel" class="text-xs font-mono tabular-nums text-teal-800/90 font-medium">
-                  Sincronizando acervo...
-                </span>
-              </div>
-            </div>
-
-            <div class="flex flex-wrap items-center gap-2 self-start sm:self-auto">
-              <div id="homeSlidesFilters" class="hidden inline-flex flex-wrap items-center gap-1 p-1 rounded-xl bg-white border border-slate-200/90 shadow-2xs text-xs font-sans"></div>
-
-              <div id="popularRotationControls" class="hidden items-center gap-0.5 rounded-xl bg-white border border-slate-200/90 shadow-2xs p-1 text-xs font-sans select-none">
-                <button
-                  type="button"
-                  id="popularPrevBtn"
-                  class="p-1.5 rounded-lg text-slate-500 hover:text-slate-900 hover:bg-slate-100 transition-colors cursor-pointer active:scale-95"
-                  aria-label="Lâminas anteriores"
-                  title="Lâminas anteriores"
-                >
-                  <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-                    <path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7"/>
-                  </svg>
-                </button>
-                <span id="popularRotationCounter" class="font-mono tabular-nums text-[11px] font-semibold text-slate-700 px-1.5 whitespace-nowrap">01 / 01</span>
-                <button
-                  type="button"
-                  id="popularNextBtn"
-                  class="p-1.5 rounded-lg text-slate-500 hover:text-slate-900 hover:bg-slate-100 transition-colors cursor-pointer active:scale-95"
-                  aria-label="Próximas lâminas"
-                  title="Próximas lâminas"
-                >
-                  <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-                    <path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7"/>
-                  </svg>
-                </button>
-              </div>
-            </div>
+          <div class="mb-7 pb-5 border-b border-slate-200/80">
+            <h2 class="font-serif text-2xl sm:text-3xl font-extrabold text-slate-950 tracking-[-0.02em]">
+              Lâminas populares
+            </h2>
+            <p class="text-sm text-slate-600 mt-1">
+              Preparações mais acessadas do acervo para consulta imediata ao microscópio.
+            </p>
           </div>
 
-          <!-- Grid de Pranchas Ativas (Teto de 4 visíveis + rotação automática via js/home-showcase.js) -->
+          <!-- Grid de Pranchas Populares (até 5 lâminas via js/home-showcase.js) -->
           <div id="homeSlidesGrid" data-count="0" class="popular-grid-transition grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-5 lg:gap-6">
-            <div class="col-span-full bg-white border border-slate-200/80 rounded-2xl p-8 text-center text-xs font-mono text-slate-400">
+            <div class="col-span-full bg-white border border-slate-200/80 rounded-2xl p-8 text-center text-xs font-sans text-slate-500">
               Carregando lâminas ativas do acervo...
             </div>
           </div>
@@ -915,7 +818,7 @@
       </section>
 
       <!-- ============================================================
-           QUINTA FAIXA: COMO USAR O MICROSCÓPIO (FUNDO BRANCO PURO)
+           QUINTA FAIXA: GUIA DE USO NA HOME (SEM FONTES DE IA E SEM NÚMEROS)
       ============================================================ -->
       <div id="como-usar" class="scroll-mt-24"></div>
       <section id="secaoComoUsar" class="w-full bg-white border-b border-slate-200/80 py-12 sm:py-16 lg:py-20 relative z-10 scroll-mt-24">
@@ -923,79 +826,54 @@
 
           <div class="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-14 items-start">
 
-            <!-- Coluna Esquerda -->
+            <!-- Coluna Esquerda (sem botão Abrir microscópio) -->
             <div class="lg:col-span-4 flex flex-col items-start text-left">
               <h2 class="text-2xl sm:text-3xl font-serif font-extrabold text-slate-950 tracking-[-0.02em]">
-                Como usar o microscópio
+                Como usar o Palas Atlas
               </h2>
-              <p class="mt-3 text-slate-600 text-sm sm:text-base leading-relaxed">
-                Os comandos replicam o uso básico do microscópio óptico. Vale começar na objetiva de 4x para se localizar no corte antes de aproximar.
+              <p class="mt-3 text-slate-600 text-sm sm:text-base leading-relaxed font-sans">
+                Orientações rápidas para navegar pelas lâminas e usar os recursos do microscópio óptico. Comece na objetiva de 4x para se situar no corte.
               </p>
-              <a
-                href="microscopio.html?id=cw3XGCgUwN71XdlwkUe5"
-                data-default-microscope-link
-                class="mt-5 inline-flex items-center gap-2 pl-4 pr-3.5 py-2.5 rounded-xl bg-white hover:bg-slate-900 text-slate-800 hover:text-white border border-slate-200/90 hover:border-slate-900 transition-all duration-150 active:scale-[0.98] text-xs font-semibold no-underline shadow-2xs group"
-              >
-                <span>Abrir lâmina de teste</span>
-                <span class="transition-transform group-hover:translate-x-0.5">&rarr;</span>
-              </a>
             </div>
 
-            <!-- Coluna Direita -->
+            <!-- Coluna Direita: 4 orientações integradas sem números e sem fontes monospace -->
             <div class="lg:col-span-8 w-full">
-              <div class="palas-card-tactile rounded-2xl border border-slate-200/90 overflow-hidden divide-y divide-slate-200/80">
+              <div class="palas-card-tactile rounded-2xl border border-slate-200/90 overflow-hidden grid grid-cols-1 sm:grid-cols-2 divide-y sm:divide-y-0 divide-slate-200/80">
 
-                <div class="p-5 sm:p-7 flex flex-col sm:flex-row sm:items-start justify-between gap-2.5 sm:gap-6 hover:bg-slate-50/70 transition-colors">
-                  <h3 class="flex items-center gap-3 sm:w-5/12 font-semibold text-slate-900 text-base">
-                    <span class="inline-flex items-center justify-center w-7 h-7 rounded-lg bg-teal-50 border border-teal-700/15 font-mono tabular-nums text-[11px] font-semibold text-teal-800 shrink-0">01</span>
-                    <span>Arraste e zoom</span>
+                <div class="p-6 sm:p-7 sm:border-b sm:border-r border-slate-200/80">
+                  <h3 class="font-serif font-bold text-slate-900 text-base">
+                    Zoom e navegação na lâmina
                   </h3>
-                  <div class="sm:w-7/12">
-                    <p class="text-sm text-slate-600 leading-relaxed">
-                      Clique e arraste para percorrer todo o corte. Use o scroll do mouse ou o gesto de pinça no celular para aproximar até o detalhe celular.
-                    </p>
-                    <div class="mt-2.5 flex flex-wrap items-center gap-1.5 text-[11px] text-slate-500">
-                      <kbd class="palas-kbd-cap">Arrastar</kbd>
-                      <kbd class="palas-kbd-cap">Scroll</kbd>
-                      <kbd class="palas-kbd-cap">Pinça</kbd>
-                      <span class="inline-flex items-center gap-1 ml-1"><kbd class="palas-kbd-cap">R</kbd><span>Centralizar</span></span>
-                    </div>
-                  </div>
+                  <p class="mt-2 text-sm text-slate-600 leading-relaxed font-sans">
+                    Use o scroll do mouse ou o gesto de pinça no celular para aproximar da visão panorâmica até o detalhe celular. Clique e arraste para percorrer todo o corte.
+                  </p>
                 </div>
 
-                <div class="p-5 sm:p-7 flex flex-col sm:flex-row sm:items-start justify-between gap-2.5 sm:gap-6 hover:bg-slate-50/70 transition-colors">
-                  <h3 class="flex items-center gap-3 sm:w-5/12 font-semibold text-slate-900 text-base">
-                    <span class="inline-flex items-center justify-center w-7 h-7 rounded-lg bg-teal-50 border border-teal-700/15 font-mono tabular-nums text-[11px] font-semibold text-teal-800 shrink-0">02</span>
-                    <span>Objetivas e régua</span>
+                <div class="p-6 sm:p-7 sm:border-b border-slate-200/80">
+                  <h3 class="font-serif font-bold text-slate-900 text-base">
+                    Pontos de interesse e anotações
                   </h3>
-                  <div class="sm:w-7/12">
-                    <p class="text-sm text-slate-600 leading-relaxed">
-                      Alterne entre as objetivas disponíveis (4x, 10x e 40x) no painel inferior e ative a régua em micrômetros para medir estruturas diretamente na imagem.
-                    </p>
-                    <div class="mt-2.5 flex flex-wrap items-center gap-1.5 text-[11px] text-slate-500">
-                      <kbd class="palas-kbd-cap">4&times;</kbd>
-                      <kbd class="palas-kbd-cap">10&times;</kbd>
-                      <kbd class="palas-kbd-cap">40&times;</kbd>
-                      <span class="inline-flex items-center gap-1 ml-1"><kbd class="palas-kbd-cap">D</kbd><span>Régua &micro;m</span></span>
-                    </div>
-                  </div>
+                  <p class="mt-2 text-sm text-slate-600 leading-relaxed font-sans">
+                    Clique nos termos destacados no texto ou nos pinos sobre a lâmina para localizar cada estrutura, ler a descrição morfológica e acompanhar os critérios de identificação.
+                  </p>
                 </div>
 
-                <div class="p-5 sm:p-7 flex flex-col sm:flex-row sm:items-start justify-between gap-2.5 sm:gap-6 hover:bg-slate-50/70 transition-colors">
-                  <h3 class="flex items-center gap-3 sm:w-5/12 font-semibold text-slate-900 text-base">
-                    <span class="inline-flex items-center justify-center w-7 h-7 rounded-lg bg-teal-50 border border-teal-700/15 font-mono tabular-nums text-[11px] font-semibold text-teal-800 shrink-0">03</span>
-                    <span>Texto e pinos</span>
+                <div class="p-6 sm:p-7 sm:border-r border-slate-200/80">
+                  <h3 class="font-serif font-bold text-slate-900 text-base">
+                    Disciplinas e busca
                   </h3>
-                  <div class="sm:w-7/12">
-                    <p class="text-sm text-slate-600 leading-relaxed">
-                      Clique nos termos sublinhados no texto para localizar cada estrutura na lâmina sem perder o ponto de leitura, ou oculte os pinos para treinar.
-                    </p>
-                    <div class="mt-2.5 flex flex-wrap items-center gap-x-2.5 gap-y-1.5 text-[11px] text-slate-500">
-                      <span class="inline-flex items-center gap-1"><kbd class="palas-kbd-cap">M</kbd><span>Marcações</span></span>
-                      <span class="inline-flex items-center gap-1"><kbd class="palas-kbd-cap">P</kbd><span>Painel</span></span>
-                      <span class="inline-flex items-center gap-1"><kbd class="palas-kbd-cap">B</kbd><span>Bancada</span></span>
-                    </div>
-                  </div>
+                  <p class="mt-2 text-sm text-slate-600 leading-relaxed font-sans">
+                    Pesquise pelo nome da lâmina, tecido ou técnica na barra de busca, ou acesse os módulos de Histologia diretamente nesta página.
+                  </p>
+                </div>
+
+                <div class="p-6 sm:p-7">
+                  <h3 class="font-serif font-bold text-slate-900 text-base">
+                    Objetivas, régua e tela cheia
+                  </h3>
+                  <p class="mt-2 text-sm text-slate-600 leading-relaxed font-sans">
+                    Use o seletor inferior para alternar entre as objetivas disponíveis em cada lâmina, ative a régua em micrômetros para medir estruturas e use o Modo Bancada ou a Tela Cheia para focar apenas no corte.
+                  </p>
                 </div>
 
               </div>
@@ -2138,12 +2016,9 @@
       <div class="py-4 space-y-3 flex-1 overflow-y-auto pr-1 scrollbar-thin scrollbar-thumb-slate-200">
         
         <!-- Passo 1: Zoom & Pan -->
-        <div class="flex gap-3 sm:gap-4 items-start p-3 sm:p-4 rounded-xl bg-slate-50/80 border border-slate-200/80 hover:border-teal-600/40 transition-all duration-150">
-          <div class="w-8 h-8 rounded-full bg-teal-50 text-teal-800 border border-teal-200/80 flex items-center justify-center font-mono tabular-nums font-bold text-xs shrink-0 mt-0.5">
-            01
-          </div>
+        <div class="p-3.5 sm:p-4 rounded-xl bg-slate-50/80 border border-slate-200/80 hover:border-slate-300 transition-colors duration-150">
           <div class="space-y-1 min-w-0">
-            <h4 class="text-sm font-semibold text-slate-900 tracking-wide">
+            <h4 class="text-sm font-semibold text-slate-900">
               Zoom e Navegação na Lâmina
             </h4>
             <p class="font-sans text-xs text-slate-600 leading-relaxed break-words">
@@ -2153,12 +2028,9 @@
         </div>
 
         <!-- Passo 2: Pontos de Interesse -->
-        <div class="flex gap-3 sm:gap-4 items-start p-3 sm:p-4 rounded-xl bg-slate-50/80 border border-slate-200/80 hover:border-teal-600/40 transition-all duration-150">
-          <div class="w-8 h-8 rounded-full bg-teal-50 text-teal-800 border border-teal-200/80 flex items-center justify-center font-mono tabular-nums font-bold text-xs shrink-0 mt-0.5">
-            02
-          </div>
+        <div class="p-3.5 sm:p-4 rounded-xl bg-slate-50/80 border border-slate-200/80 hover:border-slate-300 transition-colors duration-150">
           <div class="space-y-1 min-w-0">
-            <h4 class="text-sm font-semibold text-slate-900 tracking-wide">
+            <h4 class="text-sm font-semibold text-slate-900">
               Pontos de Interesse e Anotações
             </h4>
             <p class="font-sans text-xs text-slate-600 leading-relaxed break-words">
@@ -2168,12 +2040,9 @@
         </div>
 
         <!-- Passo 3: Disciplinas e Busca -->
-        <div class="flex gap-3 sm:gap-4 items-start p-3 sm:p-4 rounded-xl bg-slate-50/80 border border-slate-200/80 hover:border-teal-600/40 transition-all duration-150">
-          <div class="w-8 h-8 rounded-full bg-teal-50 text-teal-800 border border-teal-200/80 flex items-center justify-center font-mono tabular-nums font-bold text-xs shrink-0 mt-0.5">
-            03
-          </div>
+        <div class="p-3.5 sm:p-4 rounded-xl bg-slate-50/80 border border-slate-200/80 hover:border-slate-300 transition-colors duration-150">
           <div class="space-y-1 min-w-0">
-            <h4 class="text-sm font-semibold text-slate-900 tracking-wide">
+            <h4 class="text-sm font-semibold text-slate-900">
               Disciplinas e Busca
             </h4>
             <p class="font-sans text-xs text-slate-600 leading-relaxed break-words">
@@ -2183,12 +2052,9 @@
         </div>
 
         <!-- Passo 4: Objetivas, régua e tela cheia -->
-        <div class="flex gap-3 sm:gap-4 items-start p-3 sm:p-4 rounded-xl bg-slate-50/80 border border-slate-200/80 hover:border-teal-600/40 transition-all duration-150">
-          <div class="w-8 h-8 rounded-full bg-teal-50 text-teal-800 border border-teal-200/80 flex items-center justify-center font-mono tabular-nums font-bold text-xs shrink-0 mt-0.5">
-            04
-          </div>
+        <div class="p-3.5 sm:p-4 rounded-xl bg-slate-50/80 border border-slate-200/80 hover:border-slate-300 transition-colors duration-150">
           <div class="space-y-1 min-w-0">
-            <h4 class="text-sm font-semibold text-slate-900 tracking-wide">
+            <h4 class="text-sm font-semibold text-slate-900">
               Objetivas, régua e tela cheia
             </h4>
             <p class="font-sans text-xs text-slate-600 leading-relaxed break-words">
@@ -2201,7 +2067,7 @@
 
       <!-- Rodapé do Modal -->
       <div class="pt-3 sm:pt-4 border-t border-slate-200/80 flex items-center justify-between w-full mt-1 shrink-0">
-        <span class="text-[10px] font-mono text-slate-400 uppercase tracking-widest hidden sm:inline">Palas Atlas</span>
+        <span class="text-[11px] font-sans text-slate-400 uppercase tracking-wider hidden sm:inline">Palas Atlas</span>
         <button
           type="button"
           onclick="window.App.fecharModalAjuda()"

@@ -25,8 +25,8 @@
   <link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
   <link rel="manifest" href="manifest.webmanifest">
 
-  <link rel="stylesheet" href="css/tailwind.min.css?v=20261123v10">
-  <link rel="stylesheet" href="css/styles.css?v=20261123v10">
+  <link rel="stylesheet" href="css/tailwind.min.css?v=20261204v1">
+  <link rel="stylesheet" href="css/styles.css?v=20261204v1">
 
   <script src="https://cdnjs.cloudflare.com/ajax/libs/openseadragon/4.1.0/openseadragon.min.js"></script>
   <script src="https://cdn.jsdelivr.net/gh/usnistgov/OpenSeadragonScalebar/openseadragon-scalebar.js"></script>
@@ -37,7 +37,7 @@
   <!-- Web Component da Marca -->
   <script src="js/brand-logo.js?v=20261123v10"></script>
 
-  <link rel="stylesheet" href="css/splash.css?v=20261123v10">
+  <link rel="stylesheet" href="css/splash.css?v=20261204v1">
   <style>
     :root {
       --viewer-header-h: 56px;
@@ -339,8 +339,6 @@
         position: relative !important;
         box-shadow: none !important;
         background-color: #ffffff !important;
-        background-image: var(--palas-grain-subtle) !important;
-        background-size: 180px 180px !important;
         backdrop-filter: none !important;
       }
       #viewerBackdrop {
@@ -449,7 +447,6 @@
               <path d="M12 2v2M12 20v2M2 12h2M20 12h2"></path>
             </svg>
             <span class="hidden xl:inline text-xs font-semibold">Marcações</span>
-            <span id="badgeContadorMarcacoes" class="palas-mono-tech max-sm:px-1 px-1.5 py-0.5 rounded-full text-[9.5px] sm:text-[10px] font-bold bg-slate-300 text-slate-700 leading-none hidden">0</span>
           </button>
         </div>
 
@@ -669,16 +666,15 @@
     <!-- Popover Flutuante Único do Laminário Rápido Visual (Desktop e Mobile) -->
     <div
       id="popoverLaminarioRapido"
-      class="palas-glass-instrument hidden fixed z-[80] w-[356px] max-w-[calc(100vw-24px)] rounded-2xl bg-white/98 border border-slate-200/95 shadow-[0_24px_60px_rgba(15,23,42,0.18)] overflow-hidden text-slate-800"
+      class="palas-glass-instrument hidden fixed z-[80] w-[356px] max-w-[calc(100vw-24px)] rounded-2xl bg-white/[0.97] border border-slate-200/95 shadow-[0_24px_60px_rgba(15,23,42,0.18)] overflow-hidden text-slate-800"
       role="dialog"
       aria-label="Laminário Rápido do Acervo"
     >
-      <div class="px-4 py-3 border-b border-slate-100 flex items-center justify-between bg-slate-50/75">
+      <div class="px-4 py-3 border-b border-slate-100 flex items-center justify-between bg-white">
         <span class="text-xs font-semibold text-slate-900">Trocar lâmina</span>
-        <span id="laminarioTotalBadge" class="palas-mono-tech px-2 py-0.5 rounded-full bg-white border border-slate-200 text-[10px] text-slate-600 font-semibold">Acervo</span>
       </div>
 
-      <div id="laminarioListaOpcoes" class="p-2 space-y-1.5 max-h-[60vh] overflow-y-auto scrollbar-thin">
+      <div id="laminarioListaOpcoes" class="divide-y divide-slate-100 max-h-[60vh] overflow-y-auto scrollbar-thin">
         <!-- Cards renderizados dinamicamente por js/microscope-engine.js -->
       </div>
 
@@ -813,14 +809,6 @@
           </div>
         </div>
 
-        <!-- Cantoneiras sutis de retículo óptico na platina (desktop/tablet) -->
-        <div class="hidden sm:block pointer-events-none absolute inset-2.5 z-20" aria-hidden="true">
-          <span class="palas-stage-reticle-corner absolute top-0 left-0 border-t border-l rounded-tl-[2px]"></span>
-          <span class="palas-stage-reticle-corner absolute top-0 right-0 border-t border-r rounded-tr-[2px]"></span>
-          <span class="palas-stage-reticle-corner absolute bottom-0 left-0 border-b border-l rounded-bl-[2px]"></span>
-          <span class="palas-stage-reticle-corner absolute bottom-0 right-0 border-b border-r rounded-br-[2px]"></span>
-        </div>
-
         <!-- Scalebar Editorial Customizado (Canto Superior Esquerdo, discreto e calibrado) -->
         <div
           id="palasScalebar"
@@ -909,7 +897,7 @@
         <!-- REVÓLVER DE OBJETIVAS + TELEMETRIA DE CAMPO DE VISÃO -->
         <div
           id="viewerLensPanel"
-          class="palas-glass-instrument absolute bottom-3 left-3 sm:bottom-4 sm:left-4 z-36 flex items-center gap-1 sm:gap-1.5 p-1.5 rounded-[18px] bg-white/95 backdrop-blur-xl border border-slate-200/90 shadow-[0_16px_40px_rgba(15,23,42,0.12)] text-xs select-none max-w-[calc(100%-24px)] overflow-x-auto no-scrollbar scroll-smooth"
+          class="palas-glass-instrument absolute bottom-3 left-3 sm:bottom-4 sm:left-4 z-[36] flex items-center gap-1 sm:gap-1.5 p-1.5 rounded-[18px] bg-white/95 backdrop-blur-xl border border-slate-200/90 shadow-[0_16px_40px_rgba(15,23,42,0.12)] text-xs select-none max-w-[calc(100%-24px)] overflow-x-auto no-scrollbar scroll-smooth"
         >
           <button
             type="button"
@@ -1006,15 +994,11 @@
               <h2 id="slideTitle" class="text-lg sm:text-[21px] font-serif font-extrabold text-slate-950 leading-snug tracking-tight">
                 Carregando lâmina...
               </h2>
-              <div class="mt-2.5 flex flex-wrap items-center gap-1.5">
-                <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-white border border-slate-200/90 text-[11px] font-sans font-medium text-slate-700 shadow-2xs">
-                  <span id="slideStainDot" class="w-1.5 h-1.5 rounded-full bg-rose-500 shrink-0"></span>
-                  <span id="slideColoracao">Hematoxilina e Eosina (H&amp;E)</span>
-                </span>
-                <span id="slideSeloOptico" class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-teal-50 border border-teal-200 text-[11px] font-medium text-teal-900" title="Resolução óptica da lâmina">
-                  <span class="w-1.5 h-1.5 rounded-full bg-teal-600 shrink-0"></span>
-                  <span id="slideSeloOpticoTexto" class="palas-mono-tech">40x</span>
-                </span>
+              <div class="mt-2 space-y-0.5 text-xs text-slate-600">
+                <p id="slideColoracao" class="font-medium text-slate-700 leading-snug">Hematoxilina e Eosina (H&amp;E)</p>
+                <p id="slideSeloOptico" class="text-[11px] text-slate-500" title="Resolução óptica da lâmina">
+                  <span id="slideSeloOpticoTexto" class="tabular-nums">40x</span>
+                </p>
               </div>
             </div>
             <button

@@ -48,15 +48,15 @@
 
 # BLOQUEIO DE SEGURANÇA: Proíbe download direto de pastas de azulejos (obriga passagem por /api/tile)
 [[redirects]]
-  from = "/assets/histologia/:file"
-  to = "/.netlify/functions/slide-asset?file=:file"
-  status = 200
-  force = true
-
-[[redirects]]
   from = "/assets/histologia/:folder/*"
   to = "/404.html"
   status = 403
+  force = true
+
+[[redirects]]
+  from = "/assets/histologia/:file"
+  to = "/.netlify/functions/slide-asset/:file"
+  status = 200
   force = true
 
 # BLOQUEIO DE SEGURANÇA: Impede exposição pública de scripts internos, infraestrutura e migrações

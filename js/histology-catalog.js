@@ -74,7 +74,7 @@ function gerarIndiceLateral(modulo, topicoAtivoId, exibirSubtopicos = false) {
     modulo.topicos.forEach((topico) => {
       const isAtivo = topico.id === topicoAtivoId;
       const qtdLaminas = contarLaminasAtivasPorTopico(topico.id, "histologia");
-      const badgeQtd = `<span data-topic-count-badge="${topico.id}" data-badge-mode="number" class="${qtdLaminas > 0 ? "" : "hidden "}shrink-0 font-mono tabular-nums text-[10px] font-semibold px-1.5 py-0.5 rounded-full ${isAtivo ? "bg-teal-700 text-white" : "bg-teal-50 text-teal-800 border border-teal-200/80"}">${qtdLaminas}</span>`;
+      const badgeQtd = `<span data-topic-count-badge="${topico.id}" data-badge-mode="number" class="${qtdLaminas > 0 ? "" : "hidden "}shrink-0 font-sans tabular-nums text-[10px] font-semibold px-1.5 py-0.5 rounded-full ${isAtivo ? "bg-teal-700 text-white" : "bg-teal-50 text-teal-800 border border-teal-200/80"}">${qtdLaminas}</span>`;
       if (isAtivo) {
         htmlItens += `
           <button
@@ -98,37 +98,33 @@ function gerarIndiceLateral(modulo, topicoAtivoId, exibirSubtopicos = false) {
     });
   }
 
-  const navEmBreve = (id, label, dotClass) => `
+  const navEmBreve = (id, label) => `
     <button
       type="button"
       onclick="window.App.selecionarFrente('${id}')"
       class="text-xs text-slate-500 hover:text-slate-900 hover:bg-slate-50/80 py-1.5 px-3 w-full text-left flex items-center justify-between gap-2 border-l-2 border-transparent transition-colors cursor-pointer">
-      <span class="flex items-center gap-2.5 min-w-0">
-        <span class="w-2 h-2 rounded-full ${dotClass} shrink-0"></span>
-        <span class="truncate">${label}</span>
-      </span>
-      <span class="text-[9px] font-mono uppercase tracking-wider text-slate-400 bg-slate-100 px-1.5 py-0.5 rounded shrink-0">Em breve</span>
+      <span class="truncate">${label}</span>
+      <span class="text-[11px] font-sans font-normal text-slate-400 shrink-0">Em breve</span>
     </button>
   `;
 
   return `
     <aside class="space-y-6 text-xs font-sans text-slate-600 border-r border-slate-200/80 pr-6 hidden lg:block">
       <div>
-        <span class="text-[10px] font-mono uppercase tracking-widest text-slate-400 font-semibold mb-2.5 block">Disciplinas</span>
+        <span class="text-[11px] font-sans uppercase tracking-wider text-slate-500 font-semibold mb-2.5 block">Disciplinas</span>
         <div class="space-y-1">
-          <button type="button" onclick="window.App.selecionarFrente('histologia')" class="bg-teal-50 text-teal-950 font-semibold border-l-2 border-teal-700 pl-3 py-1.5 w-full text-left flex items-center gap-2.5 transition-colors cursor-pointer">
-            <span class="w-2 h-2 rounded-full bg-teal-600 shrink-0"></span>
+          <button type="button" onclick="window.App.selecionarFrente('histologia')" class="bg-teal-50 text-teal-950 font-semibold border-l-2 border-teal-700 pl-3 py-1.5 w-full text-left flex items-center transition-colors cursor-pointer">
             <span class="truncate">Histologia</span>
           </button>
-          ${navEmBreve('patologia', 'Patologia', 'bg-rose-600')}
-          ${navEmBreve('parasitologia', 'Parasitologia', 'bg-emerald-600')}
-          ${navEmBreve('microbiologia', 'Microbiologia', 'bg-violet-600')}
+          ${navEmBreve('patologia', 'Patologia')}
+          ${navEmBreve('parasitologia', 'Parasitologia')}
+          ${navEmBreve('microbiologia', 'Microbiologia')}
         </div>
       </div>
       
       ${htmlItens ? `
       <div>
-        <span class="text-[10px] font-mono uppercase tracking-widest text-slate-400 font-semibold mb-2.5 block">Tecidos Histológicos</span>
+        <span class="text-[11px] font-sans uppercase tracking-wider text-slate-500 font-semibold mb-2.5 block">Tecidos Histológicos</span>
         <div class="space-y-1">
           ${htmlItens}
         </div>
@@ -161,7 +157,7 @@ function gerarBarraTopicosMobile(modulo, topicoAtivoId, disc) {
         type="button"
         onclick="window.App.abrirTopico('${topico.id}', '${disc}')"
         class="shrink-0 flex items-center gap-1.5 px-3 py-2 min-h-[38px] rounded-lg border text-xs font-sans transition-colors cursor-pointer whitespace-nowrap ${cls}">
-        <span class="font-mono text-[10px] opacity-75">${num}</span>
+        <span class="font-sans tabular-nums text-[10px] opacity-75">${num}</span>
         <span>${topico.titulo}</span>
       </button>
     `;
@@ -200,13 +196,13 @@ function renderizarCatalogoHistologia(disciplina) {
     modulo.topicos.forEach((topico, idx) => {
       const numFormatado = String(idx + 1).padStart(2, "0");
       const qtdLaminas = contarLaminasAtivasPorTopico(topico.id, "histologia");
-      const pillLaminas = `<span data-topic-count-badge="${topico.id}" data-badge-mode="label" class="${qtdLaminas > 0 ? "hidden sm:inline-flex" : "hidden"} items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-teal-50 border border-teal-200/80 text-[10.5px] font-mono tabular-nums font-semibold text-teal-800 shrink-0"><span class="w-1.5 h-1.5 rounded-full bg-teal-600"></span>${qtdLaminas} ${qtdLaminas === 1 ? "lâmina" : "lâminas"}</span>`;
+      const pillLaminas = `<span data-topic-count-badge="${topico.id}" data-badge-mode="label" class="${qtdLaminas > 0 ? "hidden sm:inline-flex" : "hidden"} items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-teal-50 border border-teal-200/80 text-[11px] font-sans tabular-nums font-semibold text-teal-800 shrink-0"><span class="w-1.5 h-1.5 rounded-full bg-teal-600"></span>${qtdLaminas} ${qtdLaminas === 1 ? "lâmina" : "lâminas"}</span>`;
       htmlRows += `
         <div 
           onclick="window.App.abrirTopico('${topico.id}', '${disciplinaAtual}')"
           class="px-4 sm:px-8 py-4 sm:py-5 hover:bg-teal-50/50 transition-all duration-150 cursor-pointer flex items-center justify-between gap-3 sm:gap-4 group">
           <div class="flex items-center gap-3 sm:gap-6 min-w-0">
-            <span class="font-mono tabular-nums text-xs sm:text-sm font-bold text-slate-400 group-hover:text-teal-800 transition-colors w-6 shrink-0 select-none">${numFormatado}</span>
+            <span class="font-sans tabular-nums text-xs sm:text-sm font-semibold text-slate-400 group-hover:text-teal-800 transition-colors w-6 shrink-0 select-none">${numFormatado}</span>
             <span class="h-5 w-px bg-slate-200 group-hover:bg-teal-300 transition-colors shrink-0"></span>
             <h3 class="font-serif text-sm sm:text-lg text-slate-900 font-bold tracking-[-0.015em] leading-snug group-hover:text-teal-950 transition-colors">${topico.titulo}</h3>
           </div>
@@ -263,7 +259,7 @@ function renderizarCatalogoHistologia(disciplina) {
         <div class="flex flex-col sm:flex-row sm:items-baseline sm:justify-between gap-2">
           <h2 class="text-2xl sm:text-4xl font-serif font-extrabold text-slate-900 tracking-[-0.02em]">${modulo.tituloDisciplina}</h2>
           <p class="text-xs text-slate-500 font-sans">
-            <span class="text-slate-400 font-mono text-[10px] uppercase tracking-wider">Referência:</span> ${modulo.bibliografia}
+            <span class="text-slate-500 font-sans text-[11px] font-medium">Referência:</span> ${modulo.bibliografia}
           </p>
         </div>
       </div>
@@ -540,7 +536,7 @@ export async function abrirTopico(idTopico, disciplina, skipHistory = false) {
         </ul>
         <div class="mt-5 pt-3.5 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-400">
           <span class="italic font-sans text-[11px] text-slate-500">Baseado em ${escaparHTML(refBib)}</span>
-          <span class="font-mono text-[10px] uppercase tracking-wider text-slate-400">Referência Acadêmica</span>
+          <span class="font-sans text-[10.5px] uppercase tracking-wider text-slate-400">Referência Acadêmica</span>
         </div>
       </div>
     `;
@@ -617,7 +613,7 @@ export async function abrirTopico(idTopico, disciplina, skipHistory = false) {
 
             <!-- Selo limpo de técnica e aumento -->
             <div class="absolute top-2.5 left-2.5">
-              <span class="bg-white/95 backdrop-blur-md text-slate-800 border border-slate-200/90 text-[10.5px] font-mono tabular-nums font-semibold px-2.5 py-1 rounded-md shadow-sm">
+              <span class="bg-white/95 backdrop-blur-md text-slate-800 border border-slate-200/90 text-[10.5px] font-sans tabular-nums font-semibold px-2.5 py-1 rounded-md shadow-sm">
                 ${escaparHTML(badgeSelo)}
               </span>
             </div>
@@ -625,7 +621,7 @@ export async function abrirTopico(idTopico, disciplina, skipHistory = false) {
 
           <!-- Título anatômico em destaque e coloração -->
           <div class="p-4 sm:p-5">
-            <div class="flex items-center justify-between gap-2 text-[10px] font-mono tracking-[0.06em] mb-1.5">
+            <div class="flex items-center justify-between gap-2 text-[10.5px] font-sans tracking-[0.06em] mb-1.5">
               <span class="uppercase text-teal-700 font-semibold">${escaparHTML(String(disciplinaNome))} &middot; ${escaparHTML(String(topicoNome))}</span>
             </div>
             <h3 class="font-serif font-bold text-base sm:text-lg text-slate-900 group-hover:text-teal-900 transition-colors leading-snug mb-1.5">
@@ -701,7 +697,7 @@ export async function abrirTopico(idTopico, disciplina, skipHistory = false) {
             Lâminas de Microscopia Associadas
           </h2>
           <div id="gridCatalogoLaminas" class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-5 sm:gap-6">
-            <p class="text-sm text-slate-500 font-mono col-span-full">Aguardando lâminas...</p>
+            <p class="text-sm text-slate-500 font-sans col-span-full">Aguardando lâminas...</p>
           </div>
         </div>
 
@@ -769,7 +765,7 @@ export async function abrirTopico(idTopico, disciplina, skipHistory = false) {
   const renderEmptyState = (container) => {
     container.innerHTML = `
       <div class="col-span-full bg-white border border-dashed border-slate-200 rounded-2xl p-8 sm:p-10 text-center text-slate-500">
-        <span class="text-xs font-mono text-slate-400 font-semibold block uppercase tracking-wider mb-1.5">Acervo em Digitalização</span>
+        <span class="text-xs font-sans text-slate-400 font-semibold block uppercase tracking-wider mb-1.5">Acervo em Digitalização</span>
         <h4 class="text-base sm:text-lg font-semibold text-slate-900 font-serif">Espécimes para ${escaparHTML(topico.titulo)} em fase de captura e catalogação.</h4>
         <p class="text-xs text-slate-500 font-sans mt-2 max-w-md mx-auto leading-relaxed">Novas lâminas de alta resolução para este módulo estão sendo preparadas pelo laboratório de microscopia digital.</p>
       </div>
@@ -780,7 +776,7 @@ export async function abrirTopico(idTopico, disciplina, skipHistory = false) {
   const gridInicial = document.getElementById("gridCatalogoLaminas");
   if (gridInicial) {
     gridInicial.innerHTML = `
-      <div class="col-span-full bg-white border border-slate-200/80 rounded-2xl p-6 text-center text-slate-500 text-xs font-mono">
+      <div class="col-span-full bg-white border border-slate-200/80 rounded-2xl p-6 text-center text-slate-500 text-xs font-sans">
         Carregando lâminas ativas do acervo...
       </div>
     `;
