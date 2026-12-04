@@ -148,6 +148,9 @@ class MicroscopeCameraManager {
         });
 
         // Opção de Simulador Óptico H&E 1080p para validação e treino sem hardware
+        if (this.devices.length === 0) {
+          this.deviceSelect.add(new Option('Câmera do sistema', ''));
+        }
         const simOpt = document.createElement('option');
         simOpt.value = 'virtual-he-1080p';
         simOpt.textContent = '🧪 Simulador Óptico H&E (1920×1080 @ 30fps)';
@@ -160,8 +163,8 @@ class MicroscopeCameraManager {
           this.selectedDeviceId = this.devices[preferredIndex].deviceId;
           this.deviceSelect.value = this.selectedDeviceId;
         } else if (this.devices.length === 0) {
-          this.selectedDeviceId = 'virtual-he-1080p';
-          this.deviceSelect.value = 'virtual-he-1080p';
+          this.selectedDeviceId = null;
+          this.deviceSelect.value = '';
         }
       }
     } catch (err) {
@@ -425,8 +428,7 @@ class MicroscopeCameraManager {
    * Espelhamento Horizontal (Flip H) para compensar reflexão de espelhos/prismas
    */
   toggleFlipH() {
-    this.isFlippedH = !this.isFlippedH;
-    this.applyTransform();
+    this.setOrientation(!this.isFlippedH, this.isFlippedV);
     return this.isFlippedH;
   }
 
@@ -434,9 +436,14 @@ class MicroscopeCameraManager {
    * Espelhamento Vertical (Flip V) para compensar inversão de lentes
    */
   toggleFlipV() {
-    this.isFlippedV = !this.isFlippedV;
-    this.applyTransform();
+    this.setOrientation(this.isFlippedH, !this.isFlippedV);
     return this.isFlippedV;
+  }
+
+  setOrientation(horizontal, vertical) {
+    this.isFlippedH = horizontal === true;
+    this.isFlippedV = vertical === true;
+    this.applyTransform();
   }
 
   applyTransform() {
@@ -600,30 +607,21 @@ class MicroscopeCameraManager {
    * @param {string} nextDirection - Movimento para o próximo campo ('DOWN', 'UP', 'RIGHT', 'LEFT', 'FINISH')
    * @param {number} stepNumber - Número legível da foto (1, 2, 3...)
    */
-  captureFrame(stepIndex, nextDirection = 'DOWN', stepNumber = 1) {
-    let sourceCanvas = null;
-
-    if (this.isActive && this.videoElement && this.videoElement.videoWidth > 0) {
-      const w = this.videoElement.videoWidth;
-      const h = this.videoElement.videoHeight;
-
-      const snap = document.createElement('canvas');
-      snap.width = w;
-      snap.height = h;
-      const sCtx = snap.getContext('2d');
-
-      sCtx.save();
-      if (this.isFlippedH || this.isFlippedV) {
-        sCtx.translate(this.isFlippedH ? w : 0, this.isFlippedV ? h : 0);
-        sCtx.scale(this.isFlippedH ? -1 : 1, this.isFlippedV ? -1 : 1);
-      }
-      sCtx.drawImage(this.videoElement, 0, 0, w, h);
-      sCtx.restore();
-
-      sourceCanvas = snap;
-    } else {
-      sourceCanvas = this.generateSyntheticMicroscopyFrame(stepNumber);
+  async captureFrame(stepIndex, nextDirection = 'DOWN', stepNumber = 1, persist) {
+    const track = this.stream?.getVideoTracks()[0];
+    const video = this.videoElement;
+    if (!this.isActive || track?.readyState !== 'live' || !track.enabled || track.muted ||
+        !video || video.readyState < HTMLMediaElement.HAVE_CURRENT_DATA || !video.videoWidth || !video.videoHeight) {
+      throw new Error('Ligue a câmera e aguarde a imagem ao vivo antes de capturar.');
     }
+
+    const sourceCanvas = document.createElement('canvas');
+    const w = sourceCanvas.width = video.videoWidth;
+    const h = sourceCanvas.height = video.videoHeight;
+    const ctx = sourceCanvas.getContext('2d');
+    ctx.translate(this.isFlippedH ? w : 0, this.isFlippedV ? h : 0);
+    ctx.scale(this.isFlippedH ? -1 : 1, this.isFlippedV ? -1 : 1);
+    ctx.drawImage(video, 0, 0, w, h);
 
     // Gera miniatura leve e JPEG de exportação
     this._thumbCtx.clearRect(0, 0, 320, 180);
@@ -631,19 +629,14 @@ class MicroscopeCameraManager {
     const thumbUrl = this._thumbCanvas.toDataURL('image/jpeg', 0.7);
     const jpegUrl = sourceCanvas.toDataURL('image/jpeg', 0.92);
 
+    const frame = { stepIndex, jpegUrl, thumbUrl, stepNumber, direction: nextDirection, timestamp: new Date().toISOString() };
+    if (persist) await persist(frame);
+
     this.lastCapturedFrame = sourceCanvas;
     this.currentDirection = nextDirection;
     this.previousStepNumber = stepNumber;
 
-    this.capturedFrames.set(stepIndex, {
-      canvas: sourceCanvas,
-      jpegUrl,
-      thumbUrl,
-      stepNumber,
-      direction: nextDirection,
-      timestamp: new Date().toISOString()
-    });
-
+    this.capturedFrames.set(stepIndex, { ...frame, canvas: sourceCanvas });
     this._pruneCanvasCache();
     this._updateOffscreenGhostStrip();
     this.triggerVisualFlash();

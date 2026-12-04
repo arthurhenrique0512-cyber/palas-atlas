@@ -4,6 +4,9 @@
 [functions."assets-manifest"]
   included_files = ["assets/histologia/manifest.json"]
 
+[functions."slide-asset"]
+  included_files = ["assets/histologia/*.dzi", "assets/histologia/*.jpg", "assets/histologia/*.jpeg", "assets/histologia/*.png", "assets/histologia/*.webp"]
+
 [functions."tile-proxy"]
   included_files = [
     "assets/histologia/lamina-real1_files/**",
@@ -45,7 +48,13 @@
 
 # BLOQUEIO DE SEGURANÇA: Proíbe download direto de pastas de azulejos (obriga passagem por /api/tile)
 [[redirects]]
-  from = "/assets/histologia/*_files/*"
+  from = "/assets/histologia/:file"
+  to = "/.netlify/functions/slide-asset?file=:file"
+  status = 200
+  force = true
+
+[[redirects]]
+  from = "/assets/histologia/:folder/*"
   to = "/404.html"
   status = 403
   force = true
@@ -233,9 +242,9 @@
 
 # Lâminas Histológicas DZI (Azulejos Deep Zoom protegidos)
 [[headers]]
-  for = "/assets/histologia/*_files/*"
+  for = "/assets/histologia/:folder/*"
   [headers.values]
-    Cache-Control = "private, no-transform, max-age=86400"
+    Cache-Control = "private, no-store"
     Cross-Origin-Resource-Policy = "same-origin"
     X-Content-Type-Options = "nosniff"
 

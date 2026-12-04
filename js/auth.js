@@ -1,6 +1,7 @@
+import { isCurator } from "./curator.js?v=20261203";
 /**
  * auth.js — Módulo de Autenticação Firebase (Palas Atlas Dashboard)
- * Carregado como script clássico após os SDKs do Firebase via CDN.
+ * Carregado como módulo após os SDKs do Firebase via CDN.
  */
 
 // Configuração Firebase compartilhada do Palas Atlas
@@ -19,20 +20,33 @@ if (!firebase.apps.length) {
 
 const _auth = firebase.auth();
 
+let authorizedUser = null;
+let authCheck = 0;
 function initDashboardAuth() {
-  _auth.onAuthStateChanged((user) => {
-    const overlay = document.getElementById('dashLoginOverlay');
-    if (!overlay) return;
-    if (user) {
-      overlay.classList.add('hidden');
-      console.info('[Auth] Admin autenticado:', user.email);
-    } else {
-      overlay.classList.remove('hidden');
-      console.info('[Auth] Sem sessão. Modal de login exibido.');
+  const panel = document.getElementById('pgDashboard');
+  const overlay = document.getElementById('dashLoginOverlay');
+  _auth.onIdTokenChanged(async user => {
+    const check = ++authCheck;
+    const previous = authorizedUser;
+    if (previous && previous !== user) {
+      authorizedUser = null;
+      panel?.removeAttribute('data-curator');
+      overlay?.classList.remove('hidden');
+      window.dispatchEvent(new Event('palas-curator-change'));
     }
+    const allowed = await isCurator(user);
+    if (authCheck !== check || _auth.currentUser !== user) return;
+    const changed = authorizedUser !== (allowed ? user : null);
+    authorizedUser = allowed ? user : null;
+    if (allowed) panel?.setAttribute('data-curator', 'true');
+    else panel?.removeAttribute('data-curator');
+    overlay?.classList.toggle('hidden', allowed);
+    if (!allowed && user) {
+      _showAuthError('Esta conta pode estudar no atlas. Para editar, use uma conta de curadoria.');
+    }
+    if (changed) window.dispatchEvent(new Event('palas-curator-change'));
   });
 }
-
 async function dashboardLogin() {
   const email    = document.getElementById('dashLoginEmail')?.value?.trim();
   const password = document.getElementById('dashLoginPassword')?.value;
@@ -64,7 +78,7 @@ async function dashboardLogout() {
   try { await _auth.signOut(); } catch (err) { console.error('[Auth] Erro logout:', err); }
 }
 
-function getCurrentUser() { return _auth.currentUser; }
+function getCurrentUser() { return authorizedUser === _auth.currentUser ? authorizedUser : null; }
 
 function _showAuthError(msg) {
   const el = document.getElementById('dashLoginError');

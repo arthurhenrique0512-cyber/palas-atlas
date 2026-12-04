@@ -110,7 +110,7 @@ const server = http.createServer(async (req, res) => {
     return;
   }
 
-  if (pathname === '/api/sync-supabase' && req.method === 'POST') {
+  if (pathname === '/api/sync-supabase' && ['GET','POST'].includes(req.method)) {
     let body = '';
     req.on('data', chunk => { body += chunk; });
     req.on('end', async () => {
@@ -132,6 +132,19 @@ const server = http.createServer(async (req, res) => {
   if (filePath !== ROOT && !filePath.startsWith(ROOT + path.sep)) {
     res.writeHead(403, { 'Content-Type': 'text/plain' });
     res.end('Forbidden');
+    return;
+  }
+
+  const assetPath = path.relative(ROOT, filePath).split(path.sep).join('/');
+  if (/^assets\/histologia\/[^/]+$/i.test(assetPath)) {
+    const event = buildFunctionEvent(req, parsedUrl);
+    event.queryStringParameters.file = path.basename(filePath);
+    sendFunctionResult(res, await require('../netlify/functions/slide-asset').handler(event));
+    return;
+  }
+  if (/^assets\/histologia\/[^/]+_files\//i.test(assetPath)) {
+    res.writeHead(403, { 'Cache-Control': 'no-store' });
+    res.end('Imagem disponível pelo visualizador.');
     return;
   }
 

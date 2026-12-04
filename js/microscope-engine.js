@@ -16,6 +16,8 @@
  * Zero Truncamento | Zero Emojis | Clinical Precision UI
  */
 
+import { isCurator } from "./curator.js?v=20261203";
+import { applyCaptureData, captureImagePath, imagemDoDocumento, imagemParaVisor } from "./slide-capture.js?v=20261203";
 import { db } from "./firebase-config.js";
 import {
   sanitizarHTMLDescricao,
@@ -26,14 +28,15 @@ import {
   derivePreviewImage,
   isGenericStain,
   TOPIC_LABELS
-} from "./active-slides-store.js?v=20261123v1";
+} from "./active-slides-store.js?v=20261203";
 import {
   emitirCertidaoOptica,
   calcularCampoDeVisaoUm,
   formatarComprimento,
   objetivaDisponivel,
-  ROTULOS_SELO
-} from "./optics-calibration.js?v=20261118v3";
+  calcularMppPorMicrometro,
+  mppCompativel
+} from "./optics-calibration.js?v=20261203";
 
 // ---------------------------------------------------------------------------
 // Estado do modulo
@@ -187,7 +190,7 @@ export function atualizarScalebarEditorial() {
   }
 
   const clampedWidth = Math.max(36, Math.min(168, Math.round(bestWidth)));
-  label.textContent = formatarRotuloScalebar(bestStep);
+  label.textContent = (origemEscala() === "Escala estimada" ? "≈ " : "") + formatarRotuloScalebar(bestStep);
   bar.style.width = `${clampedWidth}px`;
   box.classList.remove("hidden");
   box.classList.add("flex");
@@ -725,7 +728,7 @@ async function isAdminAutenticado() {
   try {
     if (typeof firebase === "undefined" || typeof firebase.auth !== "function") return false;
     const authObj = firebase.auth();
-    if (authObj.currentUser) return true;
+    if (authObj.currentUser) return isCurator(authObj.currentUser);
     return await new Promise((resolve) => {
       let resolved = false;
       let unsub = null;
@@ -733,7 +736,7 @@ async function isAdminAutenticado() {
         if (!resolved) {
           resolved = true;
           if (typeof unsub === "function") try { unsub(); } catch (e) {}
-          resolve(Boolean(authObj.currentUser));
+          resolve(isCurator(authObj.currentUser));
         }
       }, 800);
       unsub = authObj.onAuthStateChanged((user) => {
@@ -741,7 +744,7 @@ async function isAdminAutenticado() {
           resolved = true;
           clearTimeout(timer);
           if (typeof unsub === "function") try { unsub(); } catch (e) {}
-          resolve(Boolean(user));
+          resolve(isCurator(user));
         }
       });
     });
@@ -763,20 +766,35 @@ function aplicarOverridesFirestoreNaLamina(target, dados) {
   if (textoValido(dados.subtitulo)) target.subtitulo = dados.subtitulo;
   if (textoValido(dados.descricaoHTML)) target.descricaoHTML = dados.descricaoHTML;
   else if (textoValido(dados.descricao)) target.descricaoHTML = dados.descricao;
-  if (Array.isArray(dados.pinos) && dados.pinos.length > 0) {
-    target.pinos = dados.pinos;
-  }
-  if (Array.isArray(dados.questoes) && dados.questoes.length > 0) {
-    target.questoes = dados.questoes;
-  }
-  if (dados.maxMagnification) {
-    target.maxMagnification = Number(dados.maxMagnification) || 40;
-  }
-  ["objetivaCaptura", "mpp", "perfilOptico", "metodoCalibracao", "opticsUrl"].forEach((campo) => {
-    if (dados[campo] !== undefined && dados[campo] !== null && dados[campo] !== "") {
-      target[campo] = dados[campo];
+  applyCaptureData(target, dados);
+}
+
+async function validarFallbackNoFirestore(fallback, myEpoch) {
+  const primaryId = fallback.firestoreId || fallback.id;
+  let timer;
+  try {
+    const doc = await Promise.race([
+      db.collection("laminas").doc(primaryId).get({ source: "server" }),
+      new Promise((_, reject) => { timer = setTimeout(() => reject(new Error("Timeout Firestore")), 5000); })
+    ]);
+    if (myEpoch !== _loadEpoch) return { aborted: true };
+    if (!doc.exists) {
+      exibirErroMicroscopio("Esta lâmina foi retirada do acervo.");
+      return { aborted: true };
     }
-  });
+    const dadosFirestore = doc.data();
+    if (dadosFirestore.status !== "ativa" && !await isAdminAutenticado()) {
+      if (myEpoch === _loadEpoch) exibirErroMicroscopio("Esta lâmina está indisponível para esta conta.");
+      return { aborted: true };
+    }
+    return { aborted: myEpoch !== _loadEpoch, dadosFirestore };
+  } catch (error) {
+    if (myEpoch === _loadEpoch) exibirErroMicroscopio(error.code === "permission-denied"
+      ? "Esta lâmina está indisponível para esta conta." : "Não foi possível confirmar a publicação. Tente novamente.");
+    return { aborted: true };
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 async function carregarLaminaNoMicroscopio(laminaId) {
@@ -797,56 +815,8 @@ async function carregarLaminaNoMicroscopio(laminaId) {
                    );
 
   if (fallback) {
-    const primaryId = fallback.firestoreId || fallback.id;
-    let dadosFirestore = null;
-
-    if (typeof db !== "undefined" && db) {
-      try {
-        let docRef = await Promise.race([
-          db.collection("laminas").doc(primaryId).get(),
-          new Promise((_, reject) => setTimeout(() => reject(new Error("Timeout Firestore")), 4000))
-        ]).catch((err) => {
-          console.warn("[Palas Atlas] Falha ao consultar status/dados da lâmina:", primaryId, err);
-          return null;
-        });
-        if (myEpoch !== _loadEpoch) return;
-
-        if ((!docRef || !docRef.exists) && idBuscado && idBuscado !== primaryId) {
-          docRef = await Promise.race([
-            db.collection("laminas").doc(idBuscado).get(),
-            new Promise((_, reject) => setTimeout(() => reject(new Error("Timeout Firestore")), 4000))
-          ]).catch(() => null);
-          if (myEpoch !== _loadEpoch) return;
-        }
-
-        if (docRef && docRef.exists) {
-          dadosFirestore = docRef.data() || {};
-          if (dadosFirestore.status && String(dadosFirestore.status).toLowerCase().trim() !== "ativa") {
-            const isAdmin = await isAdminAutenticado();
-            if (myEpoch !== _loadEpoch) return;
-            if (!isAdmin) {
-              exibirErroMicroscopio("Esta lâmina está inativa e não está disponível no acervo público.");
-              return;
-            }
-          }
-        }
-      } catch (err) {
-        if (myEpoch !== _loadEpoch) return;
-        console.warn("[Palas Atlas] Erro ao verificar status da lâmina:", err);
-      }
-    }
-
-    // Bloqueia mesmo em falha offline caso seja explicitamente a lâmina legada desativada
-    if (!dadosFirestore && primaryId === "96ZYqoM2SV8p4fB2QgeM") {
-      const isAdmin = await isAdminAutenticado();
-      if (myEpoch !== _loadEpoch) return;
-      if (!isAdmin) {
-        exibirErroMicroscopio("Esta lâmina está inativa e não está disponível no acervo público.");
-        return;
-      }
-    }
-
-    if (myEpoch !== _loadEpoch) return;
+    const { aborted, dadosFirestore } = await validarFallbackNoFirestore(fallback, myEpoch);
+    if (aborted || myEpoch !== _loadEpoch) return;
 
     const dataFinal = { ...fallback };
     if (dadosFirestore) {
@@ -871,7 +841,7 @@ async function carregarLaminaNoMicroscopio(laminaId) {
   // 2. Se for uma lâmina dinâmica cadastrada pelo CMS no Firestore
   if (typeof db !== "undefined" && db) {
     try {
-      const fetchPromise = db.collection("laminas").doc(idBuscado).get();
+      const fetchPromise = db.collection("laminas").doc(idBuscado).get({ source: "server" });
       const timeoutPromise = new Promise((_, reject) =>
         setTimeout(() => reject(new Error("Timeout Firestore")), 5000)
       );
@@ -880,7 +850,7 @@ async function carregarLaminaNoMicroscopio(laminaId) {
       if (myEpoch !== _loadEpoch) return;
       if (docRef && docRef.exists) {
         const dados = docRef.data() || {};
-        if (dados.status && String(dados.status).toLowerCase().trim() !== "ativa") {
+        if (dados.status !== "ativa") {
           const isAdmin = await isAdminAutenticado();
           if (myEpoch !== _loadEpoch) return;
           if (!isAdmin) {
@@ -888,10 +858,10 @@ async function carregarLaminaNoMicroscopio(laminaId) {
             return;
           }
         }
-        laminaAtualData = { id: docRef.id, ...dados };
+        laminaAtualData = { ...dados, id: docRef.id };
+        applyCaptureData(laminaAtualData, dados);
         window.laminaAtualData = laminaAtualData;
-        let dziCandidate = laminaAtualData.dziUrl || (laminaAtualData.imagemUrl && laminaAtualData.imagemUrl.toLowerCase().endsWith('.dzi') ? laminaAtualData.imagemUrl : '');
-        let img = dziCandidate || laminaAtualData.imagemUrl || laminaAtualData.imageUrl || laminaAtualData.caminhoImagemBase || '';
+        let img = captureImagePath(laminaAtualData);
         if (img) {
           img = img.trim();
           if (img.startsWith("/") && !img.startsWith("//")) {
@@ -917,13 +887,17 @@ async function carregarLaminaNoMicroscopio(laminaId) {
       }
     } catch (err) {
       if (myEpoch !== _loadEpoch) return;
+      if (err.code === "permission-denied") {
+        exibirErroMicroscopio("Esta lâmina está indisponível para esta conta.");
+        return;
+      }
       console.warn("[Palas Atlas] Aviso ao consultar Firestore para ID:", idBuscado, err);
     }
   }
 
   if (myEpoch !== _loadEpoch) return;
 
-  // 3. Fallback secundário por correspondência parcial de nome/slug (excluindo legada inativa)
+  // 3. Fallback secundário por correspondência parcial de nome/slug (sempre validado no Firestore)
   const fallbackSecundario = Object.values(fallbackLaminas).find(l =>
     l.firestoreId !== "96ZYqoM2SV8p4fB2QgeM" && (
       idBuscado.toLowerCase().includes(l.id.toLowerCase()) ||
@@ -931,7 +905,14 @@ async function carregarLaminaNoMicroscopio(laminaId) {
     )
   );
   if (fallbackSecundario) {
-    laminaAtualData = { ...fallbackSecundario };
+    const { aborted, dadosFirestore } = await validarFallbackNoFirestore(fallbackSecundario, myEpoch);
+    if (aborted || myEpoch !== _loadEpoch) return;
+
+    const dataFinal = { ...fallbackSecundario };
+    if (dadosFirestore) {
+      aplicarOverridesFirestoreNaLamina(dataFinal, dadosFirestore);
+    }
+    laminaAtualData = dataFinal;
     window.laminaAtualData = laminaAtualData;
     listaPinosAtual = Array.isArray(laminaAtualData.pinos) ? laminaAtualData.pinos : [];
     listaQuestoesAtual = Array.isArray(laminaAtualData.questoes) ? laminaAtualData.questoes : [];
@@ -1022,10 +1003,32 @@ function renderizarMetadadosDaLamina() {
   }
   if (docTitle) docTitle.textContent = `${tituloLimpo} — Palas Atlas`;
 
-  const thumbUrl = laminaAtualData.previewImage || laminaAtualData.thumbnailUrl || entryCatalogo?.previewImage || "assets/histologia/osso_maduro_desgaste_ct_3.0-preview.jpg";
+  const source = captureImagePath(laminaAtualData);
+  const thumbUrl = laminaAtualData.previewImage || laminaAtualData.thumbnailUrl ||
+    (source && !/\.dzi(?:[?#]|$)/i.test(source) ? source : "");
+  const docId = laminaAtualData.firestoreId || laminaAtualData.id;
+  const thumbEpoch = _loadEpoch;
   ["laminarioThumbAtual", "laminarioThumbMobile"].forEach((id) => {
     const imgEl = document.getElementById(id);
-    if (imgEl && isSafeSlideUrl(thumbUrl)) imgEl.src = thumbUrl;
+    if (!imgEl) return;
+    imgEl.hidden = !thumbUrl || !isSafeSlideUrl(thumbUrl);
+    if (imgEl.hidden) {
+      imgEl.removeAttribute("src");
+      return;
+    }
+    const resolved = imagemParaVisor(thumbUrl, docId);
+    if (typeof resolved === "string") {
+      imgEl.src = resolved;
+    } else if (resolved && typeof resolved.then === "function") {
+      resolved.then((dataUrl) => {
+        if (thumbEpoch === _loadEpoch && dataUrl) imgEl.src = dataUrl;
+      }).catch(() => {
+        if (thumbEpoch === _loadEpoch) {
+          imgEl.hidden = true;
+          imgEl.removeAttribute("src");
+        }
+      });
+    }
   });
   ["laminarioNomeAtual", "laminarioNomeMobile"].forEach((id) => {
     const spanEl = document.getElementById(id);
@@ -1041,11 +1044,19 @@ function renderizarMetadadosDaLamina() {
   const maxMag = Number(laminaAtualData.maxMagnification || laminaAtualData.maxMag || 40);
   const mpp = Number(laminaAtualData.mpp) || (40 / maxMag) * 0.156;
   if (seloTextoEl) {
-    seloTextoEl.textContent = `${maxMag}x · ${mpp.toFixed(2).replace(".", ",")} µm/px`;
     const seloEl = document.getElementById("slideSeloOptico");
-    if (seloEl) {
-      seloEl.title = `Objetiva ${maxMag}x · ${mpp.toFixed(3).replace(".", ",")} µm/px`;
-      seloEl.classList.remove("hidden");
+    if (laminaAtualData._usingPreviewFallback) {
+      seloTextoEl.textContent = "Prévia sem escala";
+      if (seloEl) {
+        seloEl.title = "Imagem de prévia estática — régua métrica indisponível";
+        seloEl.classList.remove("hidden");
+      }
+    } else {
+      seloTextoEl.textContent = `${origemEscala()} · ${maxMag}x · ${mpp.toFixed(2).replace(".", ",")} µm/px`;
+      if (seloEl) {
+        seloEl.title = `Objetiva ${maxMag}x · ${mpp.toFixed(3).replace(".", ",")} µm/px`;
+        seloEl.classList.remove("hidden");
+      }
     }
   }
 
@@ -1564,14 +1575,8 @@ function destacarPinoNaSidebar(pinId) {
 // ---------------------------------------------------------------------------
 function protegerFonteAzulejos(item) {
   try {
-    if (item && item.source && typeof item.source.getTileUrl === "function" && !item.source._palasProtected) {
-      const origGetTileUrl = item.source.getTileUrl.bind(item.source);
-      item.source.getTileUrl = function(level, x, y) {
-        const rawUrl = origGetTileUrl(level, x, y);
-        return window.slideSecurity ? window.slideSecurity.obterUrlAzulejoProtegida(rawUrl) : rawUrl;
-      };
-      item.source._palasProtected = true;
-    }
+    const id = laminaAtualData?.firestoreId || laminaAtualData?.id;
+    window.slideSecurity?.protegerFonte(item?.source, id === 'local-dzi' ? '' : id);
   } catch (secErr) {
     console.warn("[Palas Security] Hook de proteção em getTileUrl:", secErr);
   }
@@ -1657,6 +1662,7 @@ async function inicializarOpenSeadragon() {
   }
 
   const rawFallback = laminaAtualData.previewImage || laminaAtualData.thumbnailUrl || "";
+  const documentId = laminaAtualData.firestoreId || laminaAtualData.id;
   const previewFallback = isSafeSlideUrl(rawFallback) ? String(rawFallback).trim() : "";
 
   destruirInstanciaViewer();
@@ -1669,7 +1675,12 @@ async function inicializarOpenSeadragon() {
 
   const mySeq = ++_viewerInstanceSeq;
   const isDzi = imagemUrl.endsWith(".dzi") || imagemUrl.includes(".dzi?");
-  const tileSourcesConfig = isDzi ? imagemUrl : { type: "image", url: imagemUrl };
+  let tileSourcesConfig = imagemUrl;
+  if (!isDzi) {
+    try { tileSourcesConfig = { type: "image", url: await imagemParaVisor(imagemUrl, documentId) }; }
+    catch (error) { if (mySeq === _viewerInstanceSeq) exibirErroMicroscopio(error.message); return; }
+    if (mySeq !== _viewerInstanceSeq) return;
+  }
 
   const dziSlug =
     (window.slideSecurity && typeof window.slideSecurity.extrairSlugDzi === "function"
@@ -1678,11 +1689,6 @@ async function inicializarOpenSeadragon() {
     laminaAtualData.id ||
     "lamina-ativa";
 
-  // Garante o ticket HMAC assinado ANTES da abertura do DZI para nenhum azulejo sair sem autorização
-  if (isDzi && window.slideSecurity && typeof window.slideSecurity.renovarTicketSessao === "function") {
-    await window.slideSecurity.renovarTicketSessao(dziSlug);
-  }
-  if (mySeq !== _viewerInstanceSeq) return;
 
   // MPP da lamina (microns por pixel) — calibrado com referência biológica na Pele Espessa (48px = 7.5 µm -> 0.156 µm/px a 40x)
   const maxMagInicial = Number(laminaAtualData.maxMagnification || laminaAtualData.maxZoomLevel || laminaAtualData.maxMag) || 40;
@@ -1727,6 +1733,9 @@ async function inicializarOpenSeadragon() {
       minPixelRatio:            0.75,
       immediateRender:          true,
       imageLoaderLimit:         6,
+      tileRetryMax: 3,
+      timeout: 90000, // Inclui uma janela de emissão de tickets em rede compartilhada.
+      tileRetryDelay: 3500, // 3 retentativas cobrem a janela de 10 s com recuperação rápida.
 
       // Motor de Ampliação e Navegação Totalmente Ativo
       mouseNavEnabled:          true,
@@ -1805,7 +1814,10 @@ async function inicializarOpenSeadragon() {
       atualizarBotaoRegua();
       console.info("[Palas Atlas] Tentando fallback para imagem estática:", previewFallback);
       try {
-        viewer.open({ type: "image", url: previewFallback });
+        const image = imagemParaVisor(previewFallback, documentId);
+        const open = url => { if (mySeq === _viewerInstanceSeq) viewer.open({ type: "image", url }); };
+        if (typeof image === 'string') open(image);
+        else image.then(open).catch(onOpenFailed);
         return;
       } catch (err) {
         console.error("[Palas Atlas] Falha ao tentar abrir fallback:", err);
@@ -2038,12 +2050,12 @@ export function getDziDimensions() {
 
 export function recalcularCertidaoOptica() {
   if (!laminaAtualData) return null;
-  const dimensoesDzi = getDziDimensions();
+  const dimensoesDzi = laminaAtualData._usingPreviewFallback ? null : getDziDimensions();
 
   certidaoOpticaAtual = emitirCertidaoOptica({
     lamina: laminaAtualData,
     manifesto: null,
-    perfil: PERFIL_OPTICO_PADRAO,
+    perfil: !Number(laminaAtualData.mpp) ? PERFIL_OPTICO_PADRAO : null,
     dimensoesDzi
   });
 
@@ -3172,7 +3184,7 @@ function exibirToastViewer(mensagem, duracaoMs = 2400) {
 
 function obterMppAtivo() {
   if (!laminaAtualData || laminaAtualData._usingPreviewFallback) return null;
-  const mpp = Number(laminaAtualData.mpp);
+  const mpp = Number(laminaAtualData.certidaoOptica?.mppEfetivo || laminaAtualData.mpp);
   return Number.isFinite(mpp) && mpp > 0 ? mpp : null;
 }
 
@@ -3207,7 +3219,7 @@ function atualizarBannerRegua(texto, mostrarLimpar = false) {
   const banner = document.getElementById("reguaBanner");
   const txtEl = document.getElementById("reguaBannerTexto");
   const btnLimpar = document.getElementById("btnLimparRegua");
-  if (txtEl && texto !== undefined) txtEl.textContent = texto;
+  if (txtEl && texto !== undefined) txtEl.textContent = origemEscala() + " · " + texto;
   if (btnLimpar) btnLimpar.classList.toggle("hidden", !mostrarLimpar);
   if (banner && modoReguaAtivo) {
     banner.classList.remove("hidden");
@@ -3280,7 +3292,8 @@ function renderizarOverlayRegua(pA, pB, isPreview = false) {
   const dy = pB.y - pA.y;
   const distPx = Math.hypot(dx, dy);
   const distUm = distPx * mpp;
-  const label = distUm > 0 ? formatarComprimento(distUm) : "0,0 µm";
+  const prefixoEscala = origemEscala() === "Escala estimada" ? "≈ " : "";
+  const label = distUm > 0 ? prefixoEscala + formatarComprimento(distUm) : "0,0 µm";
 
   const pad = Math.max(40, distPx * 0.25);
   const minX = Math.min(pA.x, pB.x) - pad;
@@ -3908,7 +3921,7 @@ function renderizarListaLaminarioRapido() {
 
   listEl.innerHTML = _catalogoLaminasSwitcher.map((item) => {
     const isAtiva = item.id === activeId;
-    const thumb = isSafeSlideUrl(item.previewImage) ? item.previewImage : "assets/histologia/osso_maduro_desgaste_ct_3.0-preview.jpg";
+    const thumb = isSafeSlideUrl(item.previewImage) ? item.previewImage : "";
     const idSafe = escaparHTML(item.id);
     const nomeSafe = escaparHTML(item.nome);
     const metaSafe = escaparHTML(formatarBadgeTecnica(item.meta, item.maxMag));
@@ -3924,7 +3937,7 @@ function renderizarListaLaminarioRapido() {
             : "bg-white hover:bg-slate-50 border-slate-200/80 hover:border-slate-300"
         }"
       >
-        <img src="${escaparHTML(thumb)}" alt="${nomeSafe}" class="w-14 h-10 rounded-lg object-cover border border-slate-200 shrink-0 bg-slate-100" />
+        <img ${thumb ? `src="${escaparHTML(thumb)}"` : "hidden"} alt="${nomeSafe}" class="w-14 h-10 rounded-lg object-cover border border-slate-200 shrink-0 bg-slate-100" />
         <div class="min-w-0 flex-1">
           <div class="flex items-center justify-between gap-2">
             <span class="text-xs font-bold ${isAtiva ? "text-teal-950" : "text-slate-900"} truncate">${nomeSafe}</span>
@@ -3997,20 +4010,33 @@ export function navegarLaminaAdjacente(direcao = 1) {
   }
 }
 
+function origemEscala() {
+  const referencia = laminaAtualData?.calibracao;
+  const medida = referencia && calcularMppPorMicrometro(referencia);
+  const objetiva = Number(laminaAtualData?.objetivaCaptura || laminaAtualData?.maxMagnification || 40);
+  const cert = laminaAtualData?.certidaoOptica;
+  return medida && mppCompativel(medida, laminaAtualData.mpp) && Number(referencia.objetiva) === objetiva
+    && laminaAtualData.metodoCalibracao === 'micrometro' && (!cert || cert.selo === 'verificada')
+    ? 'Escala calibrada' : 'Escala estimada';
+}
+
 function atualizarCertidaoOpticaUI() {
   if (!laminaAtualData) return;
-  const cert = certidaoOpticaAtual || laminaAtualData.certidaoOptica;
+  const cert = laminaAtualData.certidaoOptica;
   const maxMag = Number(cert?.ampliacaoMaxima || laminaAtualData.maxMagnification || laminaAtualData.maxMag || 40);
   const mpp = Number(cert?.mppEfetivo || laminaAtualData.mpp || (40 / maxMag) * 0.156);
   const dims = getDziDimensions();
+  const isPreview = Boolean(laminaAtualData._usingPreviewFallback);
 
   let areaTexto = "—";
   let dimTexto = "Pirâmide DZI multiescala";
   if (dims && dims.largura > 0 && dims.altura > 0) {
-    const largMm = ((dims.largura * mpp) / 1000).toFixed(2).replace(".", ",");
-    const altMm  = ((dims.altura * mpp) / 1000).toFixed(2).replace(".", ",");
+    if (!isPreview) {
+      const largMm = ((dims.largura * mpp) / 1000).toFixed(2).replace(".", ",");
+      const altMm  = ((dims.altura * mpp) / 1000).toFixed(2).replace(".", ",");
+      areaTexto = `${largMm} × ${altMm} mm`;
+    }
     const mp     = ((dims.largura * dims.altura) / 1e6).toFixed(1).replace(".", ",");
-    areaTexto = `${largMm} × ${altMm} mm`;
     dimTexto  = `${dims.largura.toLocaleString("pt-BR")} × ${dims.altura.toLocaleString("pt-BR")} px (${mp} MP)`;
   }
 
@@ -4021,22 +4047,20 @@ function atualizarCertidaoOpticaUI() {
     : (entryCatalogo?.meta || "Preparação Histológica");
 
   const objTexto = `${maxMag}x`;
-  const resTexto = `${mpp.toFixed(3).replace(".", ",")} µm/px`;
-  const metodo = String(cert?.metodo || laminaAtualData?.metodoCalibracao || "").toLowerCase();
-  let seloRotulo = "Calibração óptica";
-  if (cert?.selo === "verificada" || cert?.selo === "estimada") {
-    seloRotulo = ROTULOS_SELO[cert.selo] || "Calibração óptica";
-  }
-
+  const origem = origemEscala();
+  const resTexto = isPreview ? "—" : `${mpp.toFixed(3).replace(".", ",")} µm/px`;
+  const resDetalhe = isPreview
+    ? "Prévia sem escala métrica"
+    : [origem, origem === "Escala calibrada" ? laminaAtualData.calibracao?.equipamento : null].filter(Boolean).join(" · ");
   // Cards da Seção Inferior
   const setTxt = (id, text) => {
     const el = document.getElementById(id);
     if (el) el.textContent = text;
   };
   setTxt("certObjValor", objTexto);
-  setTxt("certObjDetalhe", "Captura em resolução nativa");
+  setTxt("certObjDetalhe", isPreview ? "Prévia estática (sem DZI)" : "Captura em resolução nativa");
   setTxt("certResValor", resTexto);
-  setTxt("certResDetalhe", metodo.includes("hemacia") ? "Calibração por hemácia (7,5 µm)" : seloRotulo);
+  setTxt("certResDetalhe", resDetalhe);
   setTxt("certAreaValor", areaTexto);
   setTxt("certAreaDetalhe", dimTexto);
   setTxt("certTecValor", tecnicaTexto);
@@ -4054,7 +4078,7 @@ function renderizarAcervoRelacionado() {
   const activeId = resolverIdCanonicoSwitcher(laminaAtualData?.id || "");
   grid.innerHTML = _catalogoLaminasSwitcher.map((item) => {
     const isAtiva = item.id === activeId;
-    const thumb = isSafeSlideUrl(item.previewImage) ? item.previewImage : "assets/histologia/osso_maduro_desgaste_ct_3.0-preview.jpg";
+    const thumb = isSafeSlideUrl(item.previewImage) ? item.previewImage : "";
     const idSafe = escaparHTML(item.id);
     const nomeSafe = escaparHTML(item.nome);
     const metaSafe = escaparHTML(formatarBadgeTecnica(item.meta, item.maxMag));
@@ -4070,7 +4094,7 @@ function renderizarAcervoRelacionado() {
       >
         <div class="relative w-full aspect-[4/3] bg-slate-100 overflow-hidden border-b border-slate-200/70">
           <img
-            src="${escaparHTML(thumb)}"
+            ${thumb ? `src="${escaparHTML(thumb)}"` : "hidden"}
             alt="${nomeSafe}"
             loading="lazy"
             class="w-full h-full object-cover transition-transform duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] group-hover:scale-[1.03]"
@@ -4187,7 +4211,7 @@ function inicializarSeletorRapidoLaminas() {
           const itensAtivos = [];
           snapshot.forEach((doc) => {
             const data = doc.data() || {};
-            if (String(data.status || "").toLowerCase().trim() !== "ativa") return;
+            if (data.status !== "ativa") return;
             const nome = String(data.nome || "").trim();
             if (!nome) return;
 
@@ -4198,6 +4222,8 @@ function inicializarSeletorRapidoLaminas() {
             const topicoSlug = String(data.topico || "").trim().toLowerCase();
             const topicoTitulo = data.topicoTitulo || hint?.topicoTitulo || TOPIC_LABELS[topicoSlug] || "Histologia";
 
+            const dadosCaptura = { ...data };
+            applyCaptureData(dadosCaptura, data);
             itensAtivos.push({
               id: doc.id,
               nome,
@@ -4205,7 +4231,7 @@ function inicializarSeletorRapidoLaminas() {
               topicoTitulo,
               meta: metaBase,
               maxMag,
-              previewImage: derivePreviewImage(doc.id, data),
+              previewImage: derivePreviewImage(doc.id, dadosCaptura),
               aliases: hint?.aliases || []
             });
           });

@@ -12,7 +12,7 @@ import { db } from "./firebase-config.js";
 import { catalogData } from "./catalog-data.js?v=20261123v2";
 import { getState, subscribe, setFrenteAtiva } from "./state.js";
 import { escaparHTML } from "./sanitizer.js";
-import { subscribeActiveSlides, getActiveSlides, isGenericStain } from "./active-slides-store.js?v=20261123v1";
+import { subscribeActiveSlides, getActiveSlides, isGenericStain, derivePreviewImage } from "./active-slides-store.js?v=20261203";
 
 let disciplinaAtual = "histologia";
 
@@ -589,26 +589,7 @@ export async function abrirTopico(idTopico, disciplina, skipHistory = false) {
       : (corLower.includes("h&e") || corLower.includes("hematoxilina") ? "H&E" : "");
     const badgeSelo = tecnicaCurta ? `${tecnicaCurta} · ${badgeAumento}` : badgeAumento;
 
-    const imagemUrl = lamina.imagemUrl || lamina.imageUrl || lamina.caminhoImagemBase || lamina.dziUrl || "assets/histologia/osso_maduro_desgaste_ct_3.0.dzi";
-    const sanitizeThumbUrl = (u) => {
-      const s = String(u || "").trim();
-      if (!s) return "";
-      const lower = s.toLowerCase();
-      if (lower.startsWith("javascript:") || lower.startsWith("data:") || lower.startsWith("vbscript:") || lower.startsWith("//")) return "";
-      return s;
-    };
-
-    let thumbSrc = sanitizeThumbUrl(lamina.thumbnailUrl || "");
-    let thumbSrcFallback = "assets/histologia/osso_maduro_desgaste_ct_3.0-preview.jpg";
-
-    if (!thumbSrc) {
-      if (imagemUrl.toLowerCase().endsWith(".dzi")) {
-        const basePath = imagemUrl.substring(0, imagemUrl.lastIndexOf(".dzi"));
-        thumbSrc = sanitizeThumbUrl(`${basePath}-preview.jpg`) || thumbSrcFallback;
-      } else {
-        thumbSrc = sanitizeThumbUrl(imagemUrl) || thumbSrcFallback;
-      }
-    }
+    const thumbSrc = derivePreviewImage(lamina.id, lamina);
 
     const slideIdStr = String(lamina.id || "");
     const slideUrl = `microscopio.html?id=${encodeURIComponent(slideIdStr)}`;
@@ -627,11 +608,10 @@ export async function abrirTopico(idTopico, disciplina, skipHistory = false) {
 
             <img
               src="${escaparHTML(thumbSrc)}"
-              data-fallback="${escaparHTML(thumbSrcFallback)}"
               alt="${escaparHTML(nomeLamina)}"
               class="w-full h-full object-cover group-hover:scale-[1.03] transition-transform duration-300 ease-[cubic-bezier(0.16,1,0.3,1)]"
               loading="lazy"
-              onerror="if(!this.dataset.fbApplied && this.dataset.fallback){this.dataset.fbApplied='1';this.src=this.dataset.fallback;}else{this.style.display='none';var ph=this.parentElement.querySelector('.thumb-placeholder');if(ph){ph.classList.remove('hidden');ph.classList.add('flex');}}"
+              onerror="this.style.display='none';var ph=this.parentElement.querySelector('.thumb-placeholder');if(ph){ph.classList.remove('hidden');ph.classList.add('flex');}"
             />
             <div class="pointer-events-none absolute inset-0 ring-1 ring-inset ring-slate-900/5"></div>
 
@@ -823,7 +803,7 @@ export async function abrirTopico(idTopico, disciplina, skipHistory = false) {
           const discMatch = !discL || discL === targetDisc;
 
           if (discMatch && topicoL && (topicoL === targetId || topicoL === targetTitulo)) {
-            docsFirestore.push({ id: doc.id, ...data });
+            docsFirestore.push({ ...data, id: doc.id });
           }
         });
 

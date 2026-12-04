@@ -13,7 +13,7 @@ import {
   subscribeActiveSlides,
   getHourlySlideIndex,
   getMsUntilNextHour
-} from "./active-slides-store.js?v=20261123v1";
+} from "./active-slides-store.js?v=20261203";
 
 const MAX_POPULAR_VISIBLE = 4;
 const VITRINE_INTERVAL_MS = 8000;
@@ -60,7 +60,11 @@ export function initHomeShowcase() {
     if (!activeSlides.length) {
       if (titleEl) titleEl.textContent = "Acervo em carregamento";
       if (metaEl) metaEl.textContent = "Aguardando lâminas ativas";
-      if (imgEl) imgEl.classList.add("opacity-0");
+      if (imgEl) {
+        imgEl.removeAttribute("src");
+        imgEl.classList.add("opacity-0");
+      }
+      if (loupeEl) loupeEl.style.backgroundImage = "";
       return;
     }
 
@@ -206,7 +210,7 @@ export function initHomeShowcase() {
         imgEl.alt = slide.nome;
         imgEl.onerror = function () {
           this.onerror = null;
-          this.src = "assets/histologia/osso_maduro_desgaste_ct_3.0-preview.jpg";
+          this.classList.add("hidden");
         };
       }
       if (titleEl) titleEl.textContent = slide.nome;
