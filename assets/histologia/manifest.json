@@ -1,21 +1,21 @@
 {
-  "geradoEm": "2026-11-06T09:42:00.000Z",
-  "total": 4,
+  "geradoEm": "2026-12-04T14:24:51.812Z",
+  "total": 5,
   "assets": [
     {
-      "id": "lamina-real1",
-      "nome": "Pele Espessa",
+      "id": "esofago_tm_ct",
+      "nome": "Esôfago — Tricrômico de Masson (10x)",
       "tipo": "dzi",
       "formato": "Deep Zoom Image (.dzi)",
-      "caminho": "assets/histologia/lamina-real1.dzi",
-      "url": "assets/histologia/lamina-real1.dzi",
-      "largura": 2536,
-      "altura": 9370,
-      "tileSize": 254,
-      "maxMagnification": 40,
-      "mpp": 0.156,
+      "caminho": "assets/histologia/esofago_tm_ct.dzi",
+      "url": "assets/histologia/esofago_tm_ct.dzi",
+      "largura": 2392,
+      "altura": 1689,
+      "tileSize": 256,
+      "maxMagnification": 10,
+      "mpp": 0.625,
       "metodoCalibracao": "referencia_biologica_hemacia_7.5um",
-      "preview": "assets/histologia/lamina-real1-preview.jpg"
+      "preview": "assets/histologia/esofago_tm_ct-preview.jpg"
     },
     {
       "id": "osso_maduro_desgaste_ct",
@@ -61,6 +61,21 @@
       "mpp": 0.156,
       "metodoCalibracao": "referencia_biologica_hemacia_7.5um",
       "preview": "assets/histologia/osso_maduro_desgaste_ct_3.0-preview.jpg"
+    },
+    {
+      "id": "lamina-real1",
+      "nome": "Pele Espessa",
+      "tipo": "dzi",
+      "formato": "Deep Zoom Image (.dzi)",
+      "caminho": "assets/histologia/lamina-real1.dzi",
+      "url": "assets/histologia/lamina-real1.dzi",
+      "largura": 2536,
+      "altura": 9370,
+      "tileSize": 254,
+      "maxMagnification": 40,
+      "mpp": 0.156,
+      "metodoCalibracao": "referencia_biologica_hemacia_7.5um",
+      "preview": "assets/histologia/lamina-real1-preview.jpg"
     }
   ]
 }
