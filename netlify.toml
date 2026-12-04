@@ -13,7 +13,8 @@
     "assets/histologia/osso_maduro_desgaste_ct_files/**",
     "assets/histologia/osso_maduro_desgaste_ct_2.0_files/**",
     "assets/histologia/osso_maduro_desgaste_ct_3.0_files/**",
-    "assets/histologia/esofago_tm_ct_files/**"
+    "assets/histologia/esofago_tm_ct_files/**",
+    "assets/histologia/esofago_tm_ct_40x_files/**"
   ]
 
 # Catálogo Sanitizado de Lâminas (Oculta caminhos físicos brutos)

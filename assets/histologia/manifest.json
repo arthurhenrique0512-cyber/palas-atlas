@@ -1,6 +1,6 @@
 {
-  "geradoEm": "2026-12-04T14:24:51.812Z",
-  "total": 5,
+  "geradoEm": "2026-12-04T17:40:18.221Z",
+  "total": 6,
   "assets": [
     {
       "id": "esofago_tm_ct",
@@ -16,6 +16,21 @@
       "mpp": 0.625,
       "metodoCalibracao": "referencia_biologica_hemacia_7.5um",
       "preview": "assets/histologia/esofago_tm_ct-preview.jpg"
+    },
+    {
+      "id": "esofago_tm_ct_40x",
+      "nome": "Esôfago — Tricrômico de Masson (40x)",
+      "tipo": "dzi",
+      "formato": "Deep Zoom Image (.dzi)",
+      "caminho": "assets/histologia/esofago_tm_ct_40x.dzi",
+      "url": "assets/histologia/esofago_tm_ct_40x.dzi",
+      "largura": 6381,
+      "altura": 4196,
+      "tileSize": 256,
+      "maxMagnification": 40,
+      "mpp": 0.156,
+      "metodoCalibracao": "referencia_biologica_hemacia_7.5um",
+      "preview": "assets/histologia/esofago_tm_ct_40x-preview.jpg"
     },
     {
       "id": "osso_maduro_desgaste_ct",
