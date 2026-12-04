@@ -218,6 +218,10 @@ test('o redirect de /assets/histologia/:file passa o arquivo pelo caminho e slid
   const toml = await readFile(new URL('../../netlify.toml', import.meta.url), 'utf8');
   assert.match(toml, /to\s*=\s*"\/\.netlify\/functions\/slide-asset\/:file"/);
   assert.doesNotMatch(toml, /slide-asset\?file=:file/);
+  const idxManifest = toml.indexOf('from = "/assets/histologia/manifest.json"');
+  const idxFile = toml.indexOf('from = "/assets/histologia/:file"');
+  const idxFolder = toml.indexOf('from = "/assets/histologia/:folder/*"');
+  assert.ok(idxManifest > -1 && idxFile > idxManifest && idxFolder > idxFile);
 
   const doc = {
     name: 'projects/demo/databases/(default)/documents/laminas/a3oRvXvJpMKAtU2RE85q',
