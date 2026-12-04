@@ -1,6 +1,7 @@
 const fs = require('fs');
 const path = require('path');
-const { isBlockedBot, isCrossSiteRequest } = require('./_shared/wsi-security');
+const { isBlockedBot, isCrossSiteRequest, getHeader, verifyFirebaseIdToken } = require('./_shared/wsi-security');
+const { publishedAssets } = require('./_shared/slide-publication');
 
 /**
  * ============================================================================
@@ -44,12 +45,19 @@ exports.handler = async function(event) {
     const raw = fs.readFileSync(manifestPath, 'utf8');
     const data = JSON.parse(raw);
 
-    const sanitizedAssets = (data.assets || []).map((item) => ({
+    const bearer = getHeader(headers, 'authorization');
+    const curator = bearer && await verifyFirebaseIdToken(bearer, process.env.FIREBASE_PROJECT_ID || 'palas-atlas').catch(() => null);
+    const published = curator ? null : await publishedAssets();
+    const sanitizedAssets = (data.assets || []).filter(item => {
+      const rawPath = String(item?.caminho || item?.url || '');
+      return Boolean(rawPath) && (curator || published.has(path.basename(rawPath)));
+    }).map((item) => ({
       id: item.id,
       nome: item.nome,
       tipo: item.tipo,
       maxMagnification: item.maxMagnification || 40,
-      preview: item.preview || `/assets/histologia/${item.id}-preview.jpg`
+      caminho: item.caminho || item.url,
+      preview: item.preview && (curator || published.has(path.basename(String(item.preview)))) ? item.preview : null
     }));
 
     return {

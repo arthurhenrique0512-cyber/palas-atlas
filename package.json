@@ -4,10 +4,14 @@
   "private": true,
   "description": "Palas Atlas - Plataforma Morfológica de Alta Fidelidade",
   "scripts": {
+    "test": "node --test scripts/tests/*.test.mjs",
     "build:css": "tailwindcss -i css/input.css -o css/tailwind.min.css --minify",
     "watch:css": "tailwindcss -i css/input.css -o css/tailwind.min.css --watch"
   },
   "devDependencies": {
+    "@electric-sql/pglite": "^0.6.1",
+    "openseadragon": "4.1.0",
+    "playwright": "^1.64.1",
     "tailwindcss": "^3.4.17"
   }
 }

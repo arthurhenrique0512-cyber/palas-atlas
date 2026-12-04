@@ -30,9 +30,11 @@ Para garantir ergonomia máxima durante longas sessões no microscópio:
    - **Tom Melódico de Transição (D5 -> A5)**: Alerta acústico claro para *"Fim de Coluna / Mover Charriot para a Direita"*.
    - **Fanfarra Triunfante (C5 -> E5 -> G5 -> C6)**: Comemoração de varredura completa.
    - Botão **Bipes Ativos / Mudo** no cabeçalho para silenciar quando necessário.
-3. **Persistência Anti-Pânico (`localStorage`)**:
-   - Salva em tempo real cada campo fotografado, grade $X \times Y$, amostra, objetiva e histórico.
-   - Se a bateria acabar ou a aba for fechada por acidente, ao recarregar surge o banner de restauração: *"Sessão anterior detectada: Foto X de Y na amostra Z. [Continuar Sessão] [Descartar]"*.
+3. **Retomar a sessão e recuperar as fotos**:
+   - Cada captura salva o JPEG e a posição da grade juntos no navegador. Se faltar espaço, o campo continua selecionado para uma nova tentativa.
+   - Para retomar, abra a bancada no mesmo navegador, perfil e endereço e escolha **Continuar Sessão**. A bancada recupera o espelhamento horizontal e vertical. Religue a câmera e aguarde a imagem antes do próximo disparo. Confira a galeria e use o download para guardar uma cópia independente.
+   - Para treinar com imagens simuladas, escolha **Testar com Simulador H&E**. Para fotografar em outro software, abra o **Guia de Overlap** e use **Registrar campo externo** após cada foto. A bancada guarda a posição da grade e o software externo guarda o JPEG.
+   - Sessões anteriores à atualização permitem retomar o progresso registrado. Somente as fotos capturadas com esta versão têm JPEG recuperável.
 4. **Gerador Dinâmico de Comandos Fiji e PowerShell**:
    - Clique em **📋 Comandos Fiji** no cabeçalho para abrir o modal.
    - Copie o comando pronto do PowerShell (`rename_images.ps1`) com caminho e padrão já preenchidos.

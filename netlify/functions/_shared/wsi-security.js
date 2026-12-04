@@ -120,11 +120,12 @@ function getSigningKey() {
     .digest();
 }
 
-function signTileToken(laminaId, clientIp, ttlMs = 15 * 60 * 1000) {
+function signTileToken(laminaId, clientIp, ttlMs = 15 * 60 * 1000, grant = {}) {
   const key = getSigningKey();
   const ipHash = hashIp(clientIp);
   const expiresAt = Date.now() + ttlMs;
-  const payloadStr = `${laminaId}|${ipHash}|${expiresAt}`;
+  const scope = Buffer.from(JSON.stringify(grant)).toString('base64url');
+  const payloadStr = `${laminaId}|${ipHash}|${expiresAt}|${crypto.randomUUID()}|${scope}`;
   const signature = crypto
     .createHmac('sha256', key)
     .update(payloadStr)
@@ -158,11 +159,12 @@ function verifyTileToken(token, clientIp, now = Date.now()) {
   }
 
   const parts = decoded.split('|');
-  if (parts.length !== 4) {
+  if (![4, 5, 6].includes(parts.length)) {
     return { valid: false, statusCode: 401, error: 'Formato do ticket de azulejo inválido.' };
   }
 
-  const [laminaId, ipHash, expiresAtStr, signature] = parts;
+  const signature = parts.pop();
+  const [laminaId, ipHash, expiresAtStr] = parts;
   const expiresAt = Number(expiresAtStr);
   if (!laminaId || !ipHash || !Number.isFinite(expiresAt)) {
     return { valid: false, statusCode: 401, error: 'Payload do ticket de azulejo inválido.' };
@@ -175,7 +177,7 @@ function verifyTileToken(token, clientIp, now = Date.now()) {
   const key = getSigningKey();
   const expectedSig = crypto
     .createHmac('sha256', key)
-    .update(`${laminaId}|${ipHash}|${expiresAtStr}`)
+    .update(parts.join('|'))
     .digest('hex');
 
   if (!timingSafeHexEqual(signature, expectedSig)) {
@@ -189,7 +191,8 @@ function verifyTileToken(token, clientIp, now = Date.now()) {
     }
   }
 
-  return { valid: true, laminaId, expiresAt };
+  const grant = parts.length === 5 ? JSON.parse(Buffer.from(parts[4], 'base64url').toString()) : {};
+  return { valid: true, laminaId, expiresAt, sessionKey: signature, grant };
 }
 
 async function fetchFirebasePublicCerts() {
@@ -271,20 +274,16 @@ async function verifyFirebaseIdToken(authHeader, projectId = 'palas-atlas') {
   if (typeof payload.iat !== 'number' || payload.iat > nowSec + 300) {
     throw new Error('Token emitido no futuro.');
   }
-  if (payload.firebase?.sign_in_provider === 'anonymous' || !payload.email) {
-    throw new Error('Acesso restrito a editores autenticados com e-mail.');
+  if (payload.firebase?.sign_in_provider === 'anonymous' || payload.admin !== true) {
+    throw new Error('Acesso restrito a curadores designados.');
   }
 
-  const allowListRaw = process.env.ADMIN_ALLOWED_EMAILS;
-  if (allowListRaw) {
-    const allowed = allowListRaw
-      .split(',')
-      .map((s) => s.trim().toLowerCase())
-      .filter(Boolean);
-    if (!allowed.includes(String(payload.email).toLowerCase())) {
-      throw new Error('Usuário sem permissão administrativa para sincronização.');
-    }
-  }
+  // O próprio Firestore decide com as mesmas regras de uma gravação no CMS.
+  // A máscara evita transportar a lista de e-mails para as funções.
+  const policyUrl = 'https://firestore.googleapis.com/v1/projects/' + encodeURIComponent(projectId)
+    + '/databases/(default)/documents/curadoria/politica?mask.fieldPaths=modo';
+  const access = await fetch(policyUrl, { headers: { Authorization: 'Bearer ' + token }, signal: AbortSignal.timeout(4500) });
+  if (!access.ok) throw new Error('Conta sem acesso à política de curadoria.');
 
   return payload;
 }

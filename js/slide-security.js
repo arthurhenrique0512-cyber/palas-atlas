@@ -16,12 +16,9 @@
 class SlideSecurityEngine {
   constructor() {
     this.initialized = false;
-    this.sessionTicket = null;
-    this.ticketSlideId = null;
-    this.ticketExpiresAt = 0;
-    this._pendingTicketPromise = null;
-    this._pendingTicketSlideId = null;
-    this.gatewayAvailable = null;
+    this.tickets = new Map();
+    this.pendingTickets = new Map();
+    this.retryTicketsAfter = 0;
     this.viewerElement = null;
     this.watermarkCanvas = null;
     this.currentSlideId = null;
@@ -76,11 +73,6 @@ class SlideSecurityEngine {
     // 2. Instanciação e amarração da marca d'água dinâmica
     this._montarMarcaDaguaDinamica();
 
-    // 3. Inicia ciclo de autenticação de sessão apenas quando há lâmina definida
-    if (this.currentSlideId) {
-      this.renovarTicketSessao(this.currentSlideId);
-    }
-
     // 4. Rastreamento dinâmico do usuário autenticado no Firebase (apenas uma vez)
     if (!this.authListenerBound) {
       const setupAuthListener = () => {
@@ -111,7 +103,6 @@ class SlideSecurityEngine {
   setSlide(slideId, userEmail = null) {
     this.currentSlideId = this.extrairSlugDzi(slideId) || slideId;
     if (userEmail) this.currentUserIdentifier = userEmail;
-    this.renovarTicketSessao(this.currentSlideId);
     this._desenharMarcaDagua();
   }
 
@@ -391,107 +382,130 @@ class SlideSecurityEngine {
   /**
    * Solicita um ticket de sessão efêmero assinado para requisições de azulejos
    */
-  async renovarTicketSessao(slideId, forceRefresh = false) {
-    if (!slideId) return null;
+  async ticketParaLamina(slug, documentId = '', rejected = null) {
+    const user = window.firebase?.auth?.().currentUser;
+    const key = JSON.stringify([slug, documentId, user?.uid || '']);
+    const forceRefresh = Boolean(rejected);
+    if (rejected && this.tickets.get(key) === rejected) this.tickets.delete(key);
     const now = Date.now();
-    if (
-      !forceRefresh &&
-      this.sessionTicket &&
-      this.ticketSlideId === slideId &&
-      this.ticketExpiresAt > now + 60000
-    ) {
-      return this.sessionTicket;
+    for (const [id, ticket] of this.tickets) {
+      if (ticket.expiresAt <= now + 5000) this.tickets.delete(id);
     }
-
-    if (this._pendingTicketPromise && this._pendingTicketSlideId === slideId && !forceRefresh) {
-      return this._pendingTicketPromise;
+    if (this.tickets.has(key)) return this.tickets.get(key);
+    if (!this.pendingTickets.has(key)) {
+      const pending = this.solicitarTicket(slug, user, documentId, forceRefresh).then(ticket => {
+        this.tickets.set(key, ticket);
+        return ticket;
+      }).finally(() => this.pendingTickets.delete(key));
+      this.pendingTickets.set(key, pending);
     }
-
-    this._pendingTicketSlideId = slideId;
-    this._pendingTicketPromise = (async () => {
-      const controller = typeof AbortController === 'function' ? new AbortController() : null;
-      const timer = controller ? setTimeout(() => controller.abort(), 3500) : null;
-      try {
-        const res = await fetch(`/api/tile-auth?id=${encodeURIComponent(slideId)}`, {
-          method: 'GET',
-          headers: { 'Accept': 'application/json' },
-          signal: controller ? controller.signal : undefined
-        });
-        if (res.ok) {
-          const data = await res.json();
-          if (data && data.token) {
-            this.gatewayAvailable = true;
-            this.sessionTicket = data.token;
-            this.ticketSlideId = slideId;
-            this.ticketExpiresAt = data.expiresAt || (Date.now() + 15 * 60 * 1000);
-            return this.sessionTicket;
-          }
-        } else if (res.status === 404 || res.status === 405 || res.status === 501) {
-          this.gatewayAvailable = false;
-        }
-      } catch (e) {
-        // Ambiente estático sem funções ou timeout transitório
-      } finally {
-        if (timer) clearTimeout(timer);
-        this._pendingTicketPromise = null;
-        this._pendingTicketSlideId = null;
-      }
-      return this.sessionTicket;
-    })();
-
-    return this._pendingTicketPromise;
+    return this.pendingTickets.get(key);
   }
 
-  /**
-   * Constrói a URL segura de um azulejo DZI com proteção contra hotlink e scrapers
-   * @param {string} rawTileUrl URL nativa do azulejo
-   */
-  obterUrlAzulejoProtegida(rawTileUrl) {
-    if (!rawTileUrl) return rawTileUrl;
-    if (rawTileUrl.includes('/api/tile?')) return rawTileUrl;
+  async solicitarTicket(slug, user, documentId, forceRefresh = false) {
+    const credential = user && !user.isAnonymous ? await user.getIdTokenResult(forceRefresh) : null;
+    const bearer = credential?.claims.admin === true ? credential.token : null;
+    const headers = { Accept: 'application/json' };
+    if (bearer) headers.Authorization = 'Bearer ' + bearer;
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const delay = this.retryTicketsAfter - Date.now();
+      if (delay > 0) await new Promise(resolve => setTimeout(resolve, delay));
+      const params = new URLSearchParams({ id: slug });
+      if (documentId) params.set('doc', documentId);
+      const res = await fetch('/api/tile-auth?' + params, {
+        headers, cache: 'no-store', signal: AbortSignal.timeout(8000)
+      });
+      if (res.status === 429) {
+        const seconds = Number(res.headers.get('Retry-After')) || 1;
+        this.retryTicketsAfter = Math.max(this.retryTicketsAfter, Date.now() + 1000 * Math.min(60, Math.max(1, seconds)));
+        continue;
+      }
+      if (!res.ok) throw new Error('A imagem não está disponível para esta conta.');
+      const data = await res.json();
+      if (!data.token || !(data.expiresAt > Date.now())) throw new Error('Ticket de imagem inválido.');
+      const claimExpMs = Number(credential?.claims?.exp) * 1000;
+      const tokenExpMs = Number.isFinite(claimExpMs) && claimExpMs > 0
+        ? claimExpMs
+        : Date.parse(credential?.expirationTime || '');
+      const expiresAt = data.curator && Number.isFinite(tokenExpMs) && tokenExpMs > 0
+        ? Math.min(data.expiresAt, tokenExpMs)
+        : data.expiresAt;
+      return { token: data.token, expiresAt, bearer: data.curator ? bearer : null };
+    }
+    throw new Error('A rede atingiu o limite de sessões. Aguarde o próximo carregamento.');
+  }
 
-    // Preserva URLs DZI de origens externas (ex: CDN externo configurado no CMS)
-    if (/^(?:https?:)?\/\//i.test(rawTileUrl)) {
+  protegerFonte(source, documentId = '') {
+    if (!source?.downloadTileStart || source._palasProtected) return;
+    source._palasProtected = true;
+    const blocks = new Map();
+    const download = source.downloadTileStart.bind(source);
+    const readBlock = (params, ticket) => {
+      const key = JSON.stringify([ticket.token, params.toString()]);
+      if (blocks.has(key)) return blocks.get(key);
+      // Uma verificação de publicação por bloco. Apenas pixels já entregues ficam na memória do visor.
+      const request = fetch('/api/tile?' + params + '&t=' + encodeURIComponent(ticket.token), {
+        cache: 'no-store', headers: ticket.bearer ? { Authorization: 'Bearer ' + ticket.bearer } : {},
+        signal: AbortSignal.timeout(12000)
+      }).then(async response => {
+        if (!response.ok) throw Object.assign(new Error('Falha ao carregar a imagem (' + response.status + ').'), { status: response.status });
+        const images = await response.json();
+        if (Object.keys(images).length < Number(params.get('cols')) * Number(params.get('rows'))) blocks.delete(key);
+        return images;
+      }).catch(error => { blocks.delete(key); throw error; });
+      if (blocks.size >= 12) blocks.delete(blocks.keys().next().value);
+      blocks.set(key, request);
+      return request;
+    };
+    const abort = source.downloadTileAbort?.bind(source);
+    source.downloadTileAbort = job => {
+      job.userData.palasAttempt = null;
+      abort?.(job);
+    };
+    source.downloadTileStart = async job => {
+      const raw = job.userData.palasOriginalSrc || job.src;
+      if (typeof raw !== 'string') return download(job);
+      const url = new URL(raw, window.location.href);
+      const path = decodeURIComponent(url.pathname);
+      const match = path.match(/^\/(?:assets\/histologia\/)?([^/]+)_files\/(\d+)\/(\d+)_(\d+)\.(jpe?g|png|webp)$/i);
+      if (!match || url.origin !== window.location.origin || url.protocol === 'file:') return download(job);
+      const attempt = Symbol();
+      job.userData.palasAttempt = attempt;
+      job.userData.palasOriginalSrc = raw;
+      const active = () => job.userData.palasAttempt === attempt && job.jobId != null;
       try {
-        const parsed = new URL(rawTileUrl, window.location.href);
-        if (parsed.origin !== window.location.origin) {
-          return rawTileUrl;
+        const [, slug, level, column, row, extension] = match;
+        const x = Number(column), y = Number(row);
+        const size = source.getNumTiles?.(Number(level));
+        const left = size ? x - x % 2 : x, top = size ? y - y % 2 : y;
+        const prefix = slug + '_files/' + level + '/';
+        const tile = prefix + column + '_' + row + '.' + extension;
+        const params = new URLSearchParams({ p: prefix + left + '_' + top + '.' + extension,
+          cols: size ? Math.max(1, Math.min(2, size.x - left)) : 1,
+          rows: size ? Math.max(1, Math.min(2, size.y - top)) : 1 });
+        let ticket = await this.ticketParaLamina(slug, documentId);
+        if (!active()) return;
+        let images;
+        try {
+          images = await readBlock(params, ticket);
+        } catch (error) {
+          if (!active()) return;
+          if (error.status === 413) {
+            params.set('p', tile); params.set('cols', '1'); params.set('rows', '1');
+          } else if (error.status === 401 || error.status === 403) {
+            ticket = await this.ticketParaLamina(slug, documentId, ticket);
+          } else throw error;
+          images = await readBlock(params, ticket);
         }
-      } catch (e) {
-        return rawTileUrl;
+        if (!active()) return;
+        if (!images[tile]) throw new Error('Azulejo indisponível.');
+        job.src = images[tile];
+        job.loadWithAjax = false;
+        download(job);
+      } catch (error) {
+        if (active()) job.finish(null, null, error.message);
       }
-    }
-
-    // Só roteia pelo gateway de azulejos quando a URL é de um tile DZI local (*_files/level/x_y.ext)
-    const isDziTile = /_files\/\d+\/\d+_\d+\.(?:jpg|jpeg|png|webp)(?:\?|$)/i.test(rawTileUrl);
-    if (!isDziTile) return rawTileUrl;
-
-    const isWebProtocol = window.location.protocol === 'http:' || window.location.protocol === 'https:';
-    const isLocalStatic =
-      this.gatewayAvailable === false &&
-      (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1');
-
-    if (!isWebProtocol || isLocalStatic) {
-      return rawTileUrl;
-    }
-
-    // Normaliza o caminho relativo do azulejo removendo domínio e prefixo
-    let cleanPath = rawTileUrl.replace(/^[a-z]+:\/\/[^\/]+/i, '');
-    cleanPath = cleanPath.split('?')[0].replace(/^\/+/, '');
-    cleanPath = cleanPath.replace(/^assets\/histologia\//, '');
-
-    const tileSlug = this.extrairSlugDzi(cleanPath);
-    if (!this.sessionTicket || (tileSlug && this.ticketSlideId && this.ticketSlideId.toLowerCase() !== tileSlug.toLowerCase())) {
-      const targetId = tileSlug || this.currentSlideId;
-      if (targetId) {
-        this.renovarTicketSessao(targetId);
-      }
-      if (!this.sessionTicket) {
-        return `/api/tile?p=${encodeURIComponent(cleanPath)}`;
-      }
-    }
-
-    return `/api/tile?p=${encodeURIComponent(cleanPath)}&t=${encodeURIComponent(this.sessionTicket)}`;
+    };
   }
 
   /**

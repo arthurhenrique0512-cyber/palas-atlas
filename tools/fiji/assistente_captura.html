@@ -131,7 +131,7 @@
   <!-- ======================================================================== -->
   <!-- WORKSPACE DE BANCADA (2 COLUNAS DE ALTO CONTRASTE)                       -->
   <!-- ======================================================================== -->
-  <main class="max-w-7xl mx-auto w-full flex-1 grid grid-cols-1 lg:grid-cols-12 gap-4 mt-3 items-start">
+  <main inert class="max-w-7xl mx-auto w-full flex-1 grid grid-cols-1 lg:grid-cols-12 gap-4 mt-3 items-start">
 
     <!-- COLUNA ESQUERDA: PARÂMETROS, MAPA MATRICIAL E GALERIA (Col-span 4) -->
     <section class="lg:col-span-4 flex flex-col gap-3.5">
@@ -291,7 +291,7 @@
           <button id="btnTriggerCapture" type="button"
                   class="w-full sm:w-auto px-5 py-3.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-bold text-sm tracking-wide border border-indigo-400/40 transition flex items-center justify-center gap-2 whitespace-nowrap shrink-0">
             <span>📸</span>
-            <span>Capturar &amp; Avançar</span>
+            <span id="captureActionLabel">Capturar &amp; Avançar</span>
             <kbd class="ml-1 px-1.5 py-0.5 text-[10px] font-mono bg-indigo-950/80 border border-indigo-400/40 rounded">Espaço</kbd>
           </button>
         </div>
@@ -423,11 +423,11 @@
                     class="px-2.5 py-1 rounded-lg bg-slate-900 border border-slate-700 text-slate-300 hover:text-white text-xs font-mono font-semibold transition flex items-center gap-1">
               <span>❄️</span> Congelar [F]
             </button>
-            <button id="btnFlipH" type="button" title="Espelhar Horizontalmente [Atalho: H]"
+            <button id="btnFlipH" type="button" aria-pressed="false" title="Espelhar Horizontalmente [Atalho: H]"
                     class="px-2.5 py-1 rounded-lg bg-slate-900 border border-slate-700 text-slate-300 hover:text-white text-xs font-mono font-semibold transition">
               ↔️ Flip H [H]
             </button>
-            <button id="btnFlipV" type="button" title="Espelhar Verticalmente [Atalho: V]"
+            <button id="btnFlipV" type="button" aria-pressed="false" title="Espelhar Verticalmente [Atalho: V]"
                     class="px-2.5 py-1 rounded-lg bg-slate-900 border border-slate-700 text-slate-300 hover:text-white text-xs font-mono font-semibold transition">
               ↕️ Flip V [V]
             </button>
@@ -583,8 +583,8 @@
   <!-- MÓDULOS ESPECIALIZADOS                                                   -->
   <!-- ======================================================================== -->
   <script src="capture_grid_engine.js"></script>
-  <script src="microscope-camera.js"></script>
-  <script src="bench-copilot.js"></script>
+  <script src="microscope-camera.js?v=20261203"></script>
+  <script src="bench-copilot.js?v=20261203"></script>
 
   <!-- ======================================================================== -->
   <!-- ORQUESTRADOR DA BANCADA                                                  -->
@@ -902,6 +902,7 @@
             cellDiv.innerHTML = badgeHtml;
             cellDiv.onclick = (e) => {
               e.stopPropagation();
+              if (captureBusy || recoveryPending) return;
               const target = engine.goToStep(item.stepIndex);
               cameraManager.restoreStep(target.stepIndex, target.entryDirection);
               updateUI();
@@ -950,18 +951,54 @@
       // ==========================================
       // 4. DISPARO DE CAPTURA, ONION SKIN & ÁUDIO
       // ==========================================
-      function captureAndAdvance() {
+      let captureBusy = false;
+      let recoveryPending = true;
+      let revision = null;
+      let lastTabState = null;
+      let pendingSettings = Promise.resolve();
+
+      async function captureAndAdvance() {
+        if (captureBusy || recoveryPending) return;
         if (engine.mode === 'fixed' && engine.isFinished) {
           openCompletionModal();
           return;
         }
 
         const cur = engine.getCurrentStepInfo();
-        const nextStep = engine.next();
-
-        // A direção projetada no Onion Skin deve ser a direção que leva de `cur` para `nextStep`
-        const ghostDirection = engine.isFinished ? 'FINISH' : nextStep.entryDirection;
-        cameraManager.captureFrame(cur.stepIndex, ghostDirection, cur.stepNum);
+        // Só muda o campo exibido depois que a mesma transação salvou a foto e o progresso.
+        const next = Object.assign(new CaptureGridEngine(), engine, { history: [...engine.history] });
+        const nextStep = next.next();
+        captureBusy = true;
+        document.querySelector('main')?.setAttribute('inert', '');
+        try {
+          const saveStep = async frame => {
+            await pendingSettings;
+            revision = await persistence.commitFrame(revision, sessionState(next), frame, cur.stepIndex, lastTabState);
+            lastTabState = structuredClone(sessionState(next));
+          };
+          if (isLiveMode) {
+            await cameraManager.captureFrame(cur.stepIndex, next.isFinished ? 'FINISH' : nextStep.entryDirection, cur.stepNum, saveStep);
+          } else {
+            // No guia, a foto é registrada pelo equipamento externo.
+            await saveStep();
+            cameraManager.capturedFrames.delete(cur.stepIndex);
+            cameraManager.restoreStep(next.currentStep, next.isFinished ? 'FINISH' : nextStep.entryDirection);
+            document.getElementById('gallery-thumb-' + cur.stepIndex)?.remove();
+            capturedCount.textContent = cameraManager.capturedFrames.size;
+            btnDownloadAll.classList.toggle('hidden', !cameraManager.capturedFrames.size);
+            if (!cameraManager.capturedFrames.size) {
+              galleryContainer.innerHTML = '<span class="text-slate-500 text-[11px]">Nenhum campo capturado. Pressione Espaço para registrar a Foto 1.</span>';
+            }
+          }
+          Object.assign(engine, next);
+        } catch (error) {
+          const motivo = error.name === 'QuotaExceededError' ? 'O armazenamento está cheio.' : error.message;
+          alert('O campo continua na mesma posição. ' + motivo);
+          return;
+        } finally {
+          captureBusy = false;
+          document.querySelector('main')?.removeAttribute('inert');
+        }
 
         if (engine.isFinished || nextStep.action === 'FINISH') {
           audioSynth.playVictory();
@@ -983,6 +1020,7 @@
       }
 
       function prevStep() {
+        if (captureBusy || recoveryPending) return;
         if (engine.currentStep > 0 || engine.isFinished) {
           const prev = engine.prev();
           cameraManager.restoreStep(prev.stepIndex, prev.entryDirection);
@@ -992,8 +1030,21 @@
         }
       }
 
-      function resetSession() {
+      async function resetSession() {
+        if (captureBusy || recoveryPending) return;
         if (confirm('Deseja reiniciar a varredura desta lâmina e limpar as fotos da sessão?')) {
+          captureBusy = true;
+          document.querySelector('main')?.setAttribute('inert', '');
+          try {
+            await pendingSettings.catch(() => {});
+            revision = await persistence.commitFrame(revision, null);
+            lastTabState = null;
+          }
+          catch (error) { alert(error.message); return; }
+          finally {
+            captureBusy = false;
+            document.querySelector('main')?.removeAttribute('inert');
+          }
           engine.reset();
           cameraManager.clearHistory();
           persistence.clear();
@@ -1010,6 +1061,7 @@
       // 5. MODAL DE CONCLUSÃO & COMMANDGENERATOR
       // ==========================================
       function openCompletionModal() {
+        if (captureBusy || recoveryPending) return;
         const summary = engine.getCompletionSummary();
 
         modalTotalCaptured.textContent = summary.totalPhotosCaptured;
@@ -1216,6 +1268,7 @@
 
       function setLiveMode(live) {
         isLiveMode = live;
+        document.getElementById('captureActionLabel').textContent = live ? 'Capturar & Avançar' : 'Registrar campo externo';
         if (live) {
           tabModeLive.className = 'px-3 py-1 rounded-lg bg-indigo-600 text-white transition';
           tabModeSynthetic.className = 'px-3 py-1 rounded-lg text-slate-400 hover:text-white transition';
@@ -1231,60 +1284,149 @@
           syntheticGuideView.classList.remove('hidden');
           cameraOfflineMessage.classList.add('hidden');
         }
+        saveCurrentState();
+      }
+
+      function sessionState(grid = engine) {
+        return {
+          revision, currentStep: grid.currentStep, maxStepReached: grid.maxStepReached,
+          isFinished: grid.isFinished, mode: grid.mode, rows: grid.rowsY,
+          cols: grid.fixedColsX, overlap: grid.overlapPercent, sampleName: grid.photoPrefix,
+          objective: objectiveInput.value, history: grid.history, startTime,
+          flipH: cameraManager.isFlippedH, flipV: cameraManager.isFlippedV, manualGuide: !isLiveMode
+        };
       }
 
       function saveCurrentState() {
-        persistence.save({
-          currentStep: engine.currentStep,
-          maxStepReached: engine.maxStepReached,
-          isFinished: engine.isFinished,
-          mode: engine.mode,
-          rows: engine.rowsY,
-          cols: engine.fixedColsX,
-          overlap: engine.overlapPercent,
-          sampleName: engine.photoPrefix,
-          objective: objectiveInput.value,
-          history: engine.history,
-          startTime
-        });
+        if (recoveryPending || captureBusy) return;
+        const state = structuredClone(sessionState());
+        if (!revision || !lastTabState || lastTabState.revision !== revision) {
+          lastTabState = state;
+          return;
+        }
+        const previous = lastTabState;
+        const changes = Object.fromEntries(Object.entries(state).filter(([key, value]) =>
+          JSON.stringify(value) !== JSON.stringify(previous[key])));
+        lastTabState = state;
+        if (Object.keys(changes).length) {
+          pendingSettings = pendingSettings.catch(() => {}).then(() => persistence.patchState(state.revision, changes, previous));
+          pendingSettings.catch(error => {
+            if (lastTabState === state) lastTabState = previous;
+            alert('Falha ao salvar as preferências da sessão. ' + error.message);
+          });
+        }
       }
 
-      function checkSessionRecovery() {
-        if (persistence.hasIncompleteSession()) {
-          const saved = persistence.load();
-          const timeAgo = persistence.formatTimeAgo(saved.lastUpdated);
-
-          recoveryMessage.textContent = `Amostra '${saved.sampleName || 'amostra'}' com ${saved.currentStep} ${saved.currentStep === 1 ? 'foto registrada' : 'fotos registradas'} (${timeAgo}).`;
+      async function checkSessionRecovery() {
+        let archive;
+        try { archive = await persistence.readSession({ includeFrames: false }); }
+        catch (error) {
+          recoveryMessage.textContent = 'Não foi possível abrir o armazenamento das fotos. Reabra a bancada para tentar novamente.';
           recoveryBanner.classList.remove('hidden');
+          document.querySelector('main')?.setAttribute('inert', '');
+          btnRecoveryResume.textContent = 'Tentar novamente';
+          btnRecoveryResume.onclick = () => location.reload();
+          btnRecoveryDiscard.hidden = true;
+          return;
+        }
+        const cached = persistence.load();
+        revision = archive.state?.revision || null;
+        const legacy = !archive.state && !cached?.revision && persistence.hasIncompleteSession(cached);
+        let saved = null;
+        if (legacy) saved = cached;
+        else if (archive.state && !archive.state.discarded) {
+          saved = archive.state.format !== 3 && cached?.revision === revision ? { ...archive.state, ...cached } : archive.state;
+        }
+        if (saved) {
+          recoveryBanner.classList.remove('hidden');
+          document.querySelector('main')?.setAttribute('inert', '');
+          recoveryMessage.textContent = archive.frameCount
+            ? `Amostra '${saved.sampleName}': ${archive.frameCount} foto(s) disponível(is) para baixar.`
+            : legacy ? 'Sessão antiga: apenas o progresso foi salvo. Os JPEGs anteriores não estão disponíveis.'
+            : 'Progresso da grade disponível. As fotos dos campos externos ficam no software da câmera.';
+          btnRecoveryResume.onclick = async () => {
+            if (captureBusy) return;
+            captureBusy = true;
+            try {
+              let latest;
+              try { latest = await persistence.readSession(); }
+              catch (error) { alert('Falha ao recuperar as fotos. Tente novamente. ' + error.message); return; }
+              if ((latest.state?.revision || null) !== revision) {
+                location.reload();
+                return;
+              }
+              if (latest.state?.format === 3) saved = latest.state;
+              if (legacy) {
+                const migratedState = {
+                  revision: null,
+                  currentStep: saved.currentStep || 0,
+                  maxStepReached: Math.max(saved.maxStepReached || 0, saved.currentStep || 0),
+                  isFinished: Boolean(saved.isFinished),
+                  mode: (saved.mode === 'dynamic' || saved.mode === 'fixed') ? saved.mode : engine.mode,
+                  rows: saved.rows || engine.rowsY,
+                  cols: saved.cols || engine.fixedColsX,
+                  overlap: saved.overlap || 15,
+                  sampleName: saved.sampleName || 'osso_maduro',
+                  objective: saved.objective || objectiveInput.value,
+                  history: Array.isArray(saved.history) ? saved.history : [],
+                  startTime: saved.startTime || Date.now(),
+                  flipH: saved.flipH === true,
+                  flipV: saved.flipV === true,
+                  manualGuide: saved.manualGuide === true
+                };
+                try { revision = await persistence.commitFrame(null, migratedState); }
+                catch (error) { alert('Falha ao migrar a sessão anterior. ' + error.message); return; }
+              }
+              if (saved.mode === 'dynamic' || saved.mode === 'fixed') {
+                setGridMode(saved.mode);
+              }
+              if (saved.rows) rowsInput.value = saved.rows;
+              if (saved.cols) colsInput.value = saved.cols;
+              if (saved.overlap) { overlapInput.value = saved.overlap; overlapDisplayValue.textContent = saved.overlap + '%'; }
+              if (saved.sampleName) sampleNameInput.value = saved.sampleName;
+              if (saved.objective) objectiveInput.value = saved.objective;
 
-          btnRecoveryResume.onclick = () => {
-            if (saved.mode === 'dynamic' || saved.mode === 'fixed') {
-              setGridMode(saved.mode);
+              engine.setDimensions({ rowsY: saved.rows, fixedColsX: saved.cols });
+              engine.overlapPercent = saved.overlap || 15;
+              engine.photoPrefix = saved.sampleName || 'osso_maduro';
+              engine.currentStep = saved.currentStep || 0;
+              engine.maxStepReached = Math.max(saved.maxStepReached || 0, engine.currentStep);
+              engine.history = Array.isArray(saved.history) ? saved.history : [];
+              startTime = saved.startTime || Date.now();
+
+              engine.isFinished = Boolean(saved.isFinished);
+              cameraManager.setOrientation(saved.flipH, saved.flipV);
+              syncOrientationButtons();
+              setLiveMode(!saved.manualGuide);
+              for (const frame of latest.frames) {
+                cameraManager.capturedFrames.set(frame.stepIndex, frame);
+                updateGallery(frame.stepIndex, frame.stepNumber, frame.thumbUrl, frame.jpegUrl);
+              }
+              cameraManager.restoreStep(engine.currentStep, engine.getCurrentStepInfo().entryDirection);
+              cameraManager.setOverlap(engine.overlapPercent / 100);
+              lastTabState = structuredClone(sessionState());
+              recoveryPending = false;
+              document.querySelector('main')?.removeAttribute('inert');
+              recoveryBanner.classList.add('hidden');
+              updateUI();
+              audioSynth.playShot();
+            } finally {
+              captureBusy = false;
             }
-            if (saved.rows) rowsInput.value = saved.rows;
-            if (saved.cols) colsInput.value = saved.cols;
-            if (saved.overlap) overlapInput.value = saved.overlap;
-            if (saved.sampleName) sampleNameInput.value = saved.sampleName;
-            if (saved.objective) objectiveInput.value = saved.objective;
-
-            engine.setDimensions({ rowsY: saved.rows, fixedColsX: saved.cols });
-            engine.overlapPercent = saved.overlap || 15;
-            engine.photoPrefix = saved.sampleName || 'osso_maduro';
-            engine.currentStep = saved.currentStep || 0;
-            engine.maxStepReached = Math.max(saved.maxStepReached || 0, engine.currentStep);
-            engine.history = Array.isArray(saved.history) ? saved.history : [];
-            startTime = saved.startTime || Date.now();
-
-            recoveryBanner.classList.add('hidden');
-            updateUI();
-            audioSynth.playShot();
           };
 
-          btnRecoveryDiscard.onclick = () => {
+          btnRecoveryDiscard.onclick = async () => {
+            if (captureBusy) return;
+            captureBusy = true;
+            try { revision = await persistence.commitFrame(revision, null); }
+            catch (error) { alert(error.message); return; }
+            finally { captureBusy = false; }
+            recoveryPending = false;
+            document.querySelector('main')?.removeAttribute('inert');
             persistence.clear();
             recoveryBanner.classList.add('hidden');
           };
-        }
+        } else { recoveryPending = false; document.querySelector('main')?.removeAttribute('inert'); }
       }
 
       // ==========================================
@@ -1372,8 +1514,8 @@
       // ==========================================
       // 10. EVENTOS E ATALHOS DE TECLADO
       // ==========================================
-      tabModeDynamic.addEventListener('click', () => setGridMode('dynamic'));
-      tabModeFixed.addEventListener('click', () => setGridMode('fixed'));
+      tabModeDynamic.addEventListener('click', () => { if (!captureBusy && !recoveryPending) setGridMode('dynamic'); });
+      tabModeFixed.addEventListener('click', () => { if (!captureBusy && !recoveryPending) setGridMode('fixed'); });
 
       rowsInput.addEventListener('change', () => {
         const val = Math.max(1, parseInt(rowsInput.value, 10) || 6);
@@ -1489,16 +1631,23 @@
           : 'px-2.5 py-1 rounded-lg bg-slate-900 border border-slate-700 text-slate-300 hover:text-white text-xs font-mono font-semibold transition flex items-center gap-1';
       });
 
-      btnFlipH.addEventListener('click', () => {
-        const flipped = cameraManager.toggleFlipH();
-        btnFlipH.classList.toggle('bg-indigo-600', flipped);
-        btnFlipH.classList.toggle('text-white', flipped);
-      });
+      function syncOrientationButtons() {
+        for (const [button, flipped] of [[btnFlipH, cameraManager.isFlippedH], [btnFlipV, cameraManager.isFlippedV]]) {
+          button.classList.toggle('bg-indigo-600', flipped);
+          button.classList.toggle('text-white', flipped);
+          button.setAttribute('aria-pressed', String(flipped));
+        }
+      }
 
+      btnFlipH.addEventListener('click', () => {
+        cameraManager.toggleFlipH();
+        syncOrientationButtons();
+        saveCurrentState();
+      });
       btnFlipV.addEventListener('click', () => {
-        const flipped = cameraManager.toggleFlipV();
-        btnFlipV.classList.toggle('bg-indigo-600', flipped);
-        btnFlipV.classList.toggle('text-white', flipped);
+        cameraManager.toggleFlipV();
+        syncOrientationButtons();
+        saveCurrentState();
       });
 
       btnClearGhost.addEventListener('click', () => cameraManager.clearGhost());
@@ -1515,7 +1664,9 @@
 
       // Atalhos de Teclado Sem Colisão
       window.addEventListener('keydown', (e) => {
-        if (['INPUT', 'SELECT', 'TEXTAREA'].includes(document.activeElement.tagName)) return;
+        const tag = document.activeElement.tagName;
+        if (captureBusy || recoveryPending || ['INPUT', 'SELECT', 'TEXTAREA'].includes(tag)) return;
+        if (tag === 'BUTTON' && (e.code === 'Enter' || e.code === 'Space')) return;
 
         if (e.code === 'Space' || e.code === 'Enter') {
           e.preventDefault();

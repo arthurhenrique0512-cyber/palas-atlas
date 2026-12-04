@@ -1,11 +1,13 @@
 const fs = require('fs');
 const path = require('path');
 const {
+  getHeader, verifyFirebaseIdToken,
   getClientIp,
   isBlockedBot,
   isCrossSiteRequest,
   verifyTileToken
 } = require('./_shared/wsi-security');
+const { publishedDocument } = require('./_shared/slide-publication');
 
 /**
  * ============================================================================
@@ -17,9 +19,11 @@ const {
 const SUPABASE_URL = process.env.NEXT_PUBLIC_SUPABASE_URL;
 const SERVICE_ROLE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY;
 
-// Rate limiting em memória por instância (Sliding Window por IP)
+// Janelas independentes para cada sessão e para a rede compartilhada da turma.
 const RATE_LIMIT_WINDOW_MS = 10000;
-const MAX_REQUESTS_PER_WINDOW = 80;
+const SESSION_MAX = 120;
+const NETWORK_MAX = SESSION_MAX * 40;
+const MAX_RATE_LIMIT_ENTRIES = 10000;
 const rateLimitMap = new Map();
 
 const cleanupTimer = setInterval(() => {
@@ -35,6 +39,30 @@ if (typeof cleanupTimer.unref === 'function') {
 }
 
 const VALID_TILE_PATH_REGEX = /^[a-zA-Z0-9._ -]+_files\/\d+\/\d+_\d+\.(?:jpg|jpeg|png|webp)$/i;
+
+function limitRequests(key, limit, now, count = 1) {
+  let entry = rateLimitMap.get(key);
+  if (!entry || now - entry.windowStart >= RATE_LIMIT_WINDOW_MS) {
+    if (!entry && rateLimitMap.size >= MAX_RATE_LIMIT_ENTRIES) {
+      for (const [k, v] of rateLimitMap.entries()) {
+        if (now - v.windowStart >= RATE_LIMIT_WINDOW_MS) rateLimitMap.delete(k);
+      }
+      if (rateLimitMap.size >= MAX_RATE_LIMIT_ENTRIES) {
+        rateLimitMap.delete(rateLimitMap.keys().next().value);
+      }
+    }
+    entry = { count: 0, windowStart: now };
+    rateLimitMap.set(key, entry);
+  }
+  entry.count += count;
+  if (entry.count <= limit) return null;
+  const seconds = Math.ceil((entry.windowStart + RATE_LIMIT_WINDOW_MS - now) / 1000);
+  return {
+    statusCode: 429,
+    headers: { 'Retry-After': String(seconds), 'Cache-Control': 'no-store', 'Content-Type': 'application/json' },
+    body: JSON.stringify({ error: 'Aguarde o próximo carregamento.', retryAfterSeconds: seconds })
+  };
+}
 
 exports.handler = async function(event) {
   if (event.httpMethod !== 'GET') {
@@ -66,29 +94,14 @@ exports.handler = async function(event) {
 
   // 3. Rate Limiting Comportamental
   const now = Date.now();
-  let clientLimit = rateLimitMap.get(clientIp);
-  if (!clientLimit || now - clientLimit.windowStart > RATE_LIMIT_WINDOW_MS) {
-    clientLimit = { count: 1, windowStart: now };
-    rateLimitMap.set(clientIp, clientLimit);
-  } else {
-    clientLimit.count++;
-    if (clientLimit.count > MAX_REQUESTS_PER_WINDOW) {
-      return {
-        statusCode: 429,
-        headers: {
-          'Retry-After': '5',
-          'Content-Type': 'application/json'
-        },
-        body: JSON.stringify({
-          error: 'Limite de taxa excedido. Navegação muito acelerada ou raspagem detectada.',
-          retryAfterSeconds: 5
-        })
-      };
-    }
-  }
+  const params = event.queryStringParameters || {};
+  const cols = Number(params.cols ?? 1), rows = Number(params.rows ?? 1);
+  if (![1, 2].includes(cols) || ![1, 2].includes(rows)) return { statusCode: 400, body: 'Bloco inválido.' };
+  const count = cols * rows;
+  const networkLimit = limitRequests('network:' + clientIp, NETWORK_MAX, now, count);
+  if (networkLimit) return networkLimit;
 
   // 4. Validação do Caminho do Azulejo
-  const params = event.queryStringParameters || {};
   const token = params.t || params.token;
   const tilePath = params.p || params.path;
 
@@ -139,7 +152,7 @@ exports.handler = async function(event) {
   // 5.1 Vínculo criptográfico entre o ticket de sessão e a pasta *_files solicitada
   const tileSlugMatch = normalizedPath.match(/^([a-zA-Z0-9._ -]+)_files\//);
   const requestedSlideSlug = tileSlugMatch ? tileSlugMatch[1] : '';
-  if (!requestedSlideSlug || verification.laminaId.toLowerCase() !== requestedSlideSlug.toLowerCase()) {
+  if (!requestedSlideSlug || verification.laminaId !== requestedSlideSlug) {
     return {
       statusCode: 403,
       headers: { 'Content-Type': 'application/json' },
@@ -147,6 +160,49 @@ exports.handler = async function(event) {
     };
   }
 
+  const sessionLimit = limitRequests('session:' + verification.sessionKey, SESSION_MAX, now, count);
+  if (sessionLimit) return sessionLimit;
+
+  const denied = { statusCode: 403, headers: { 'Cache-Control': 'no-store' }, body: 'Imagem indisponível.' };
+  if (verification.grant.curator) {
+    try {
+      const user = await verifyFirebaseIdToken(getHeader(headers, 'authorization'), process.env.FIREBASE_PROJECT_ID || 'palas-atlas');
+      if (user.sub !== verification.grant.curator) return denied;
+    } catch { return denied; }
+  } else {
+    try {
+      if (!await publishedDocument(requestedSlideSlug, verification.grant.document)) return denied;
+    } catch { return { statusCode: 503, headers: { 'Cache-Control': 'no-store' }, body: 'Catálogo temporariamente indisponível.' }; }
+  }
+
+  if (params.cols !== undefined || params.rows !== undefined) {
+    const [, prefix, x, y, ext] = normalizedPath.match(/^(.+\/)(\d+)_(\d+)(\.[\w]+)$/);
+    const paths = [];
+    for (let dy = 0; dy < rows; dy++) {
+      for (let dx = 0; dx < cols; dx++) paths.push(prefix + (Number(x) + dx) + '_' + (Number(y) + dy) + ext);
+    }
+    const tiles = await Promise.all(paths.map(readTile));
+    const result = {};
+    for (const [i, tile] of tiles.entries()) {
+      if (tile.statusCode === 200) result[paths[i]] = 'data:' + tile.headers['Content-Type'] + ';base64,' + tile.body;
+    }
+    const body = JSON.stringify(result);
+    if (body.length > 5_000_000) return { statusCode: 413, body: 'Bloco grande demais.' };
+    return {
+      statusCode: 200,
+      headers: {
+        'Content-Type': 'application/json',
+        'Cache-Control': 'private, no-store',
+        'X-Content-Type-Options': 'nosniff',
+        'Cross-Origin-Resource-Policy': 'same-origin'
+      },
+      body
+    };
+  }
+  return readTile(normalizedPath);
+};
+
+async function readTile(normalizedPath) {
   // 6. Resolução do Arquivo do Azulejo (Local no pacote ou Supabase Storage Privado)
   const localRoot = path.resolve('assets/histologia');
   const localFilePath = path.resolve(localRoot, normalizedPath);
@@ -162,7 +218,7 @@ exports.handler = async function(event) {
         headers: {
           'Content-Type': contentType,
           'Content-Length': buffer.length.toString(),
-          'Cache-Control': 'private, max-age=300',
+          'Cache-Control': 'private, no-store',
           'X-Content-Type-Options': 'nosniff',
           'Cross-Origin-Resource-Policy': 'same-origin'
         },
@@ -197,7 +253,7 @@ exports.handler = async function(event) {
           headers: {
             'Content-Type': contentType,
             'Content-Length': buffer.length.toString(),
-            'Cache-Control': 'private, max-age=300',
+            'Cache-Control': 'private, no-store',
             'X-Content-Type-Options': 'nosniff',
             'Cross-Origin-Resource-Policy': 'same-origin'
           },
@@ -216,4 +272,4 @@ exports.handler = async function(event) {
     statusCode: 404,
     body: 'Azulejo não encontrado.'
   };
-};
+}

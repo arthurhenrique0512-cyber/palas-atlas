@@ -57,6 +57,13 @@ function numeroPositivo(v) {
   return Number.isFinite(n) && n > 0 ? n : null;
 }
 
+export function mppCompativel(a, b) {
+  const va = numeroPositivo(a);
+  const vb = numeroPositivo(b);
+  if (!va || !vb) return false;
+  return Math.abs(va - vb) / Math.max(va, vb) <= 5e-4;
+}
+
 /**
  * Estimativa teórica de MPP a partir do hardware.
  *   MPP ≈ tamanho do pixel do sensor (µm) ÷ (objetiva × adaptador C-mount)
@@ -184,6 +191,9 @@ export function emitirCertidaoOptica({ lamina = {}, manifesto = null, perfil = n
   if (numeroPositivo(m.mppCalibrado)) {
     mppCalibrado = Number(m.mppCalibrado);
     metodo = String(m.metodoCalibracao || "manifesto").toLowerCase();
+  } else if (numeroPositivo(lamina.mpp)) {
+    mppCalibrado = Number(lamina.mpp);
+    metodo = String(lamina.metodoCalibracao || "declarado").toLowerCase();
   } else if (calibPerfil) {
     mppCalibrado = calibPerfil;
     metodo = metodoPerfil || "perfil";
@@ -196,9 +206,6 @@ export function emitirCertidaoOptica({ lamina = {}, manifesto = null, perfil = n
     if (teorico) {
       mppCalibrado = teorico;
       metodo = "teorico_sensor";
-    } else if (numeroPositivo(lamina.mpp)) {
-      mppCalibrado = Number(lamina.mpp);
-      metodo = lamina.metodoCalibracao ? String(lamina.metodoCalibracao).toLowerCase() : "declarado";
     }
   }
 
@@ -264,7 +271,9 @@ export function emitirCertidaoOptica({ lamina = {}, manifesto = null, perfil = n
   // 6. Selo de procedência
   let selo = SELOS.NAO_VERIFICADA;
   const temManifesto = !!manifesto;
-  if (mppCalibrado && metodo.includes("micrometro") && temManifesto) {
+  const referenciaConfere = Number(lamina.calibracao?.objetiva) === objetiva &&
+    mppCompativel(calcularMppPorMicrometro(lamina.calibracao || {}), mppCalibrado);
+  if (mppCalibrado && metodo.includes("micrometro") && (temManifesto || referenciaConfere)) {
     selo = SELOS.VERIFICADA;
   } else if (mppCalibrado && (temManifesto || metodo.includes("micrometro") || metodo === "teorico_sensor")) {
     selo = SELOS.ESTIMADA;
@@ -364,3 +373,13 @@ export const ROTULOS_SELO = {
   estimada: "Estimada",
   nao_verificada: "Não verificada"
 };
+
+export function escalaCadastradaValida(lamina) {
+  const mpp = Number(lamina?.mpp);
+  const objetiva = Number(lamina?.objetivaCaptura || lamina?.maxMagnification || 40);
+  if (!Number.isFinite(mpp) || mpp <= 0 || mppDentroDaFaixa(objetiva, mpp) === false) return false;
+  if (!lamina.calibracao && lamina.metodoCalibracao !== 'micrometro') return true;
+  const referencia = lamina.calibracao;
+  return Boolean(referencia?.equipamento && Number(referencia.objetiva) === objetiva &&
+    mppCompativel(calcularMppPorMicrometro(referencia), mpp));
+}

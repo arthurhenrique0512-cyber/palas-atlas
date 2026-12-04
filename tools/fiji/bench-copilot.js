@@ -390,11 +390,117 @@
       this.storageKey = storageKey;
     }
 
+    _newRevisionId() {
+      if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+        return crypto.randomUUID();
+      }
+      if (typeof crypto !== 'undefined' && typeof crypto.getRandomValues === 'function') {
+        const bytes = new Uint8Array(16);
+        crypto.getRandomValues(bytes);
+        bytes[6] = (bytes[6] & 0x0f) | 0x40;
+        bytes[8] = (bytes[8] & 0x3f) | 0x80;
+        const hex = Array.from(bytes, b => b.toString(16).padStart(2, '0')).join('');
+        return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
+      }
+      return `rev-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+    }
+
+    async database() {
+      if (!this.connection) {
+        this.connection = new Promise((resolve, reject) => {
+          const open = indexedDB.open(this.storageKey, 1);
+          open.onupgradeneeded = () => {
+            open.result.createObjectStore('session');
+            open.result.createObjectStore('frames', { keyPath: 'stepIndex' });
+          };
+          open.onblocked = () => reject(new Error('O armazenamento está em uso por outra aba.'));
+          open.onsuccess = () => {
+            const db = open.result;
+            db.onclose = () => { this.connection = null; };
+            db.onversionchange = () => { db.close(); this.connection = null; };
+            resolve(db);
+          };
+          open.onerror = () => reject(open.error);
+        }).catch(error => { this.connection = null; throw error; });
+      }
+      return this.connection;
+    }
+
+    async readSession({ includeFrames = true } = {}) {
+      const db = await this.database();
+      return new Promise((resolve, reject) => {
+        const tx = db.transaction(['session', 'frames']);
+        const state = tx.objectStore('session').get('active');
+        const store = tx.objectStore('frames');
+        const frames = includeFrames ? store.getAll() : store.count();
+        tx.oncomplete = () => resolve({
+          state: state.result,
+          frameCount: includeFrames ? frames.result.length : frames.result,
+          frames: includeFrames ? frames.result : []
+        });
+        tx.onabort = () => reject(tx.error);
+      });
+    }
+
+    async patchState(revision, changes, legacyState) {
+      const db = await this.database();
+      return new Promise((resolve, reject) => {
+        let applied = false;
+        const tx = db.transaction('session', 'readwrite');
+        const store = tx.objectStore('session');
+        const read = store.get('active');
+        read.onsuccess = () => {
+          const state = read.result;
+          if (state?.revision !== revision || state.discarded) return;
+          const base = state.format === 3 ? state : { ...state, ...legacyState };
+          store.put({ ...base, ...changes, format: 3, lastUpdated: Date.now() }, 'active');
+          applied = true;
+        };
+        tx.oncomplete = () => resolve(applied);
+        tx.onabort = () => reject(tx.error);
+      });
+    }
+
+    async commitFrame(expectedRevision, state, frame, stepIndex, expectedState) {
+      const db = await this.database();
+      return new Promise((resolve, reject) => {
+        const tx = db.transaction(['session', 'frames'], 'readwrite');
+        const sessions = tx.objectStore('session');
+        const frames = tx.objectStore('frames');
+        const current = sessions.get('active');
+        const revision = this._newRevisionId();
+        let conflict = false;
+        current.onsuccess = () => {
+          const changedInAnotherTab = expectedState && current.result?.format === 3 &&
+            Object.keys(expectedState).some(key => JSON.stringify(expectedState[key]) !== JSON.stringify(current.result[key]));
+          if ((current.result?.revision || null) !== expectedRevision || changedInAnotherTab) {
+            conflict = true;
+            tx.abort();
+            return;
+          }
+          if (state) {
+            sessions.put({ ...state, format: 3, revision, lastUpdated: Date.now() }, 'active');
+            if (frame) frames.put(frame);
+            else if (Number.isInteger(stepIndex)) frames.delete(stepIndex);
+          } else {
+            frames.clear();
+            // Uma aba antiga continua com a revisão anterior mesmo após limpar o localStorage.
+            sessions.put({ revision, discarded: true }, 'active');
+          }
+        };
+        tx.oncomplete = () => resolve(revision);
+        tx.onabort = () => reject(conflict
+          ? new Error('A sessão mudou em outra aba. Reabra a bancada para retomá-la.')
+          : tx.error || new Error('Falha ao salvar a foto neste navegador.'));
+      });
+    }
+
     save(state) {
       if (!state) return false;
       try {
         const payload = {
           version: 2,
+          revision: state.revision || null,
           currentStep: state.currentStep || 0,
           maxStepReached: state.maxStepReached || state.currentStep || 0,
           isFinished: !!state.isFinished,
@@ -402,6 +508,9 @@
           rows: state.rows || 6,
           sampleName: state.sampleName || 'osso_maduro',
           objective: state.objective || '10x',
+          flipH: state.flipH === true,
+          flipV: state.flipV === true,
+          manualGuide: state.manualGuide === true,
           overlap: state.overlap || 15,
           mode: state.mode || 'dynamic',
           history: Array.isArray(state.history) ? state.history : [],
@@ -439,8 +548,7 @@
       }
     }
 
-    hasIncompleteSession() {
-      const data = this.load();
+    hasIncompleteSession(data = this.load()) {
       if (!data) return false;
       if (data.isFinished) return false;
       if (typeof data.currentStep !== 'number' || data.currentStep <= 0) return false;

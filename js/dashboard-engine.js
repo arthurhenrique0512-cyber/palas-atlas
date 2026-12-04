@@ -14,6 +14,10 @@
  * Zero Truncamento | Zero Emojis | Clinical Precision UI
  */
 
+import { saveSlide, watchSlideSync } from "./editor-sync.js?v=20261203";
+import { requireCuratorSession } from "./curator.js?v=20261203";
+import { populateCalibration, readCalibration } from "./editor-calibration.js?v=20261203";
+import { captureImagePath, normalizeImagePath, imagemParaVisor } from "./slide-capture.js?v=20261203";
 import { db } from "./firebase-config.js";
 import { getState, setFrenteAtiva } from "./state.js";
 import { sanitizarHTMLDescricao, removerConteudoPerigoso, escaparHTML } from "./sanitizer.js";
@@ -31,6 +35,9 @@ let editorQuestoes = [];
 let modoCriacaoQuestao = false;
 let viewerInstance = null;
 let laminaEmEdicaoId = null;
+let revisaoEmEdicao = 0;
+let imagemOriginalEmEdicao = "";
+let imagemDasMarcacoes = "";
 let acervoFirestoreCache = [];
 let acervoAssetsCache = [];
 let modoAnotacaoAtual = "pin"; // 'pin' | 'circle' | 'arrow'
@@ -39,6 +46,7 @@ let setaPontoOrigem = null;
 let filtroStatusAtual = "todos";
 let _unsubDashboardAcervo = null;
 let _cmsAuthUnsub = null;
+let stopSync = null;
 let _editorAutoLoadTimer = null;
 let _editorTrackers = [];
 let moduloEmEdicaoId = null;
@@ -47,10 +55,7 @@ let summaryPointsEmEdicao = [];
 let laminasDoModuloCache = [];
 
 function getAuthenticatedUser() {
-  if (typeof firebase === "undefined" || typeof firebase.auth !== "function") return null;
-  const user = firebase.auth().currentUser;
-  if (!user || user.isAnonymous) return null;
-  return user;
+  return window.App?.getCurrentUser?.() || null;
 }
 
 function destruirTrackersEditor() {
@@ -189,10 +194,10 @@ export async function carregarListaDeAssets(forcar = false) {
   seletor.innerHTML = `<option value="">Carregando acervo de lâminas...</option>`;
   try {
     const cacheBuster = `?t=${Date.now()}`;
-    let res = await fetch(`assets/histologia/manifest.json${cacheBuster}`);
-    if (!res.ok) {
-      res = await fetch(`/api/assets${cacheBuster}`);
-    }
+    const user = getAuthenticatedUser();
+    const token = await user?.getIdToken?.();
+    const res = await fetch(`/api/assets${cacheBuster}`, { headers: token ? { Authorization: 'Bearer ' + token } : {} });
+    if (!res.ok) throw new Error('Falha ao consultar as imagens do acervo.');
     const data = await res.json();
     let assets = Array.isArray(data.assets) ? data.assets : [];
 
@@ -412,8 +417,9 @@ function conectarAcervoCmsFirestore() {
     (snapshot) => {
       acervoFirestoreCache = [];
       snapshot.forEach((doc) => {
-        acervoFirestoreCache.push({ id: doc.id, ...doc.data() });
+        acervoFirestoreCache.push({ ...doc.data(), id: doc.id });
       });
+      populateCalibration(acervoFirestoreCache);
       renderizarTabelaAcervo();
     },
     (err) => {
@@ -427,6 +433,39 @@ function conectarAcervoCmsFirestore() {
 }
 
 export function inicializarPainelCms() {
+  if (!_cmsAuthUnsub) {
+    const refresh = () => {
+      encerrarPainelCms();
+      if (getState().frenteAtiva === 'dashboard') inicializarPainelCms();
+    };
+    window.addEventListener('palas-curator-change', refresh);
+    _cmsAuthUnsub = () => window.removeEventListener('palas-curator-change', refresh);
+  }
+  if (!getAuthenticatedUser()) return;
+  if (!stopSync) stopSync = watchSlideSync(getAuthenticatedUser());
+  populateCalibration(acervoFirestoreCache);
+  const refreshScale = () => {
+    document.getElementById("calibrationReference").hidden = document.getElementById("calibrationMode").value !== "measure";
+    atualizarCardAnaliseOpticaCms(viewerInstance?.world?.getItemAt(0), Number(document.getElementById("dashMaxMagnification").value));
+  };
+  const dashCalEl = document.getElementById("dashCalibration");
+  if (dashCalEl) {
+    dashCalEl.oninput = refreshScale;
+    dashCalEl.onchange = refreshScale;
+  }
+  document.getElementById("dashMaxMagnification").onchange = () => {
+    populateCalibration(acervoFirestoreCache);
+    refreshScale();
+  };
+  const dashImgUrlInput = document.getElementById("dashImgUrl");
+  if (dashImgUrlInput) {
+    const onUrlChange = () => {
+      populateCalibration(acervoFirestoreCache);
+      refreshScale();
+    };
+    dashImgUrlInput.oninput = onUrlChange;
+    dashImgUrlInput.onchange = onUrlChange;
+  }
   atualizarTopicosCms("histologia");
   popularSelectModulosCms();
   const seletorTopico = document.getElementById("dashSelectTopico");
@@ -445,18 +484,7 @@ export function inicializarPainelCms() {
   }, 200);
 
   conectarAcervoCmsFirestore();
-  if (!_cmsAuthUnsub && typeof firebase !== "undefined" && typeof firebase.auth === "function") {
-    _cmsAuthUnsub = firebase.auth().onAuthStateChanged((user) => {
-      if (user && !user.isAnonymous) {
-        conectarAcervoCmsFirestore();
-        if (moduloEmEdicaoId) {
-          carregarModuloParaEdicao(moduloEmEdicaoId, moduloEmEdicaoDisciplina || "histologia");
-        }
-      } else {
-        conectarAcervoCmsFirestore();
-      }
-    });
-  }
+
 }
 
 function formatarNomeTopico(topico) {
@@ -574,7 +602,7 @@ export async function alternarStatusCms(id) {
   const novoStatus = lamina.status === "ativa" ? "inativa" : "ativa";
   try {
     if (typeof db !== "undefined" && db) {
-      await db.collection("laminas").doc(id).update({ status: novoStatus });
+      await saveSlide(db.collection("laminas").doc(id), "update", { status: novoStatus }, lamina.revisaoEditorial ?? 0);
       invalidarCacheBusca();
       exibirToastDiscreto(
         `Lamina "${lamina.nome}" alterada para: ${novoStatus === "ativa" ? "Ativa e Publicada" : "Inativa (Rascunho)"}`,
@@ -585,7 +613,7 @@ export async function alternarStatusCms(id) {
     }
   } catch (error) {
     console.error("[Cloud Firestore] Erro ao alternar status da lamina:", error);
-    alert("Falha ao atualizar o status da peca no banco de dados.");
+    alert(error.message || "Falha ao atualizar o status.");
   }
 }
 
@@ -602,6 +630,7 @@ export async function editarLaminaCms(id) {
   if (!lamina) { alert("Nao foi possivel localizar os dados da lamina para edicao."); return; }
   alternarTopicoCms("editor");
   laminaEmEdicaoId = id;
+  revisaoEmEdicao = lamina.revisaoEditorial ?? 0;
   const nomeInput = document.getElementById("dashNomeLamina");
   const disciplinaSelect = document.getElementById("dashSelectDisciplina");
   const topicoSelect = document.getElementById("dashSelectTopico");
@@ -621,9 +650,12 @@ export async function editarLaminaCms(id) {
   if (statusSelect) statusSelect.value = lamina.status || "inativa";
   // Carrega maxMagnification ao editar
   const maxMagSelect = document.getElementById("dashMaxMagnification");
-  if (maxMagSelect) maxMagSelect.value = String(lamina.maxMagnification || 40);
-  const urlImagem = lamina.imagemUrl || lamina.dziUrl || lamina.imageUrl || lamina.caminhoImagemBase || "";
+  if (maxMagSelect) maxMagSelect.value = String(lamina.objetivaCaptura || lamina.maxMagnification || 40);
+  const urlImagem = captureImagePath(lamina);
+  imagemOriginalEmEdicao = urlImagem;
+  imagemDasMarcacoes = urlImagem;
   if (imgUrlInput) imgUrlInput.value = urlImagem;
+  populateCalibration(acervoFirestoreCache, lamina, true);
   const assetSelect = document.getElementById("dashAssetSelector");
   if (assetSelect) {
     assetSelect.value = urlImagem;
@@ -695,7 +727,9 @@ export async function excluirLaminaCms(idLamina, nomeLamina) {
   if (!confirm(`Tem certeza que deseja excluir a lamina "${alvoNome}"? Esta acao nao podera ser desfeita.`)) return;
   try {
     if (typeof db !== "undefined" && db) {
-      await db.collection("laminas").doc(idLamina).delete();
+      const registro = acervoFirestoreCache.find(item => item.id === idLamina);
+      if (!registro) throw new Error('Reabra o acervo antes de excluir a lâmina.');
+      await saveSlide(db.collection("laminas").doc(idLamina), "delete", {}, registro.revisaoEditorial ?? 0);
       invalidarCacheBusca();
       if (laminaEmEdicaoId === idLamina) resetarFormularioDashboard();
       exibirToastDiscreto("Lamina removida do acervo (metadados deletados). Arquivo fisico preservado.", "red");
@@ -704,12 +738,15 @@ export async function excluirLaminaCms(idLamina, nomeLamina) {
     }
   } catch (error) {
     console.error("[Cloud Firestore] Falha ao excluir documento:", error);
-    alert("Falha ao tentar excluir a peca no banco de dados. Consulte o console.");
+    alert(error.message || "Falha ao excluir a lâmina.");
   }
 }
 
 export function resetarFormularioDashboard() {
   laminaEmEdicaoId = null;
+  revisaoEmEdicao = 0;
+  imagemOriginalEmEdicao = "";
+  imagemDasMarcacoes = "";
   const nomeInput = document.getElementById("dashNomeLamina");
   const disciplinaSelect = document.getElementById("dashSelectDisciplina");
   const coloracaoSelect = document.getElementById("dashSelectColoracao");
@@ -723,6 +760,7 @@ export function resetarFormularioDashboard() {
   if (statusSelect) statusSelect.value = "inativa";
   const maxMagSelect = document.getElementById("dashMaxMagnification");
   if (maxMagSelect) maxMagSelect.value = "40";
+  populateCalibration(acervoFirestoreCache, null, true);
   if (imgUrlInput) imgUrlInput.value = "";
   if (editorTexto) editorTexto.innerHTML = "";
   if (statusBox) { statusBox.innerHTML = ""; statusBox.classList.add("hidden"); }
@@ -786,12 +824,9 @@ export function atualizarTopicosCms(disciplina) {
 
 export async function carregarImagemNoEditor(urlParam, isDziParam, isAutoLoad) {
   const inputUrl = document.getElementById("dashImgUrl");
-  let url = urlParam !== undefined ? urlParam : (inputUrl ? inputUrl.value.trim() : "");
-  if (url) {
-    url = url.trim();
-    if (!url.includes("/") && !url.startsWith("http") && !url.startsWith("data:")) url = `assets/histologia/${url}`;
-  }
+  const url = normalizeImagePath(urlParam !== undefined ? urlParam : inputUrl?.value);
   if (inputUrl) inputUrl.value = url;
+  populateCalibration(acervoFirestoreCache);
   let isDzi = isDziParam;
   if (isDzi === undefined) {
     const radioSelected = document.querySelector('input[name="dashImgType"]:checked');
@@ -804,7 +839,7 @@ export async function carregarImagemNoEditor(urlParam, isDziParam, isAutoLoad) {
   if (!container) { console.warn(`[Palas Atlas CMS] Container #${containerId} nao encontrado.`); return; }
   destruirTrackersEditor();
   if (viewerInstance && typeof viewerInstance.destroy === "function") { viewerInstance.destroy(); viewerInstance = null; }
-  if (!laminaEmEdicaoId && !isAutoLoad) {
+  if (imagemDasMarcacoes !== url || (!laminaEmEdicaoId && !isAutoLoad)) {
     editorPins = [];
     editorQuestoes = [];
     modoCriacaoQuestao = false;
@@ -813,24 +848,23 @@ export async function carregarImagemNoEditor(urlParam, isDziParam, isAutoLoad) {
     atualizarDropdownPinosVinculacao();
     atualizarInterfaceListaQuestoes();
   }
-  const tileSourcesConfig = isDzi ? url : { type: "image", url: url };
+  imagemDasMarcacoes = url;
+  let tileSourcesConfig = url;
+  if (!isDzi) {
+    try { tileSourcesConfig = { type: "image", url: await imagemParaVisor(url, laminaEmEdicaoId) }; }
+    catch (error) { alert(error.message); return; }
+    if (imagemDasMarcacoes !== url) return;
+  }
   if (typeof window.OpenSeadragon !== "function") { console.error("[Palas Atlas CMS] Biblioteca OpenSeadragon nao carregada."); return; }
 
-  const slideKey =
-    (window.slideSecurity && typeof window.slideSecurity.extrairSlugDzi === "function"
-      ? window.slideSecurity.extrairSlugDzi(url)
-      : null) ||
-    laminaEmEdicaoId ||
-    "cms-editor";
-  if (isDzi && window.slideSecurity && typeof window.slideSecurity.renovarTicketSessao === "function") {
-    window.slideSecurity.currentSlideId = slideKey;
-    await window.slideSecurity.renovarTicketSessao(slideKey);
-  }
 
   viewerInstance = window.OpenSeadragon({
     id: containerId,
     prefixUrl: "https://cdnjs.cloudflare.com/ajax/libs/openseadragon/4.1.0/images/",
     tileSources: tileSourcesConfig,
+    tileRetryMax: 3,
+    timeout: 90000,
+    tileRetryDelay: 3500, // 3 retentativas cobrem a janela de 10 s com recuperação rápida.
     showNavigationControl: false,
     showNavigator: true,
     navigatorPosition: "BOTTOM_RIGHT",
@@ -847,14 +881,7 @@ export async function carregarImagemNoEditor(urlParam, isDziParam, isAutoLoad) {
   });
 
   const protegerFonteEditor = (item) => {
-    if (!isDzi || !item || !item.source || typeof item.source.getTileUrl !== "function" || !window.slideSecurity) return;
-    if (item.source._palasProtected) return;
-    const origGetTileUrl = item.source.getTileUrl.bind(item.source);
-    item.source.getTileUrl = function(level, x, y) {
-      const rawUrl = origGetTileUrl(level, x, y);
-      return window.slideSecurity.obterUrlAzulejoProtegida(rawUrl);
-    };
-    item.source._palasProtected = true;
+    if (isDzi) window.slideSecurity?.protegerFonte(item?.source, laminaEmEdicaoId || '');
   };
 
   if (isDzi && viewerInstance.world) {
@@ -886,44 +913,7 @@ export async function carregarImagemNoEditor(urlParam, isDziParam, isAutoLoad) {
     protegerFonteEditor(item);
     const maxMagEl = document.getElementById("dashMaxMagnification");
     const maxMag = maxMagEl ? Number(maxMagEl.value) || 40 : 40;
-    const mppAtual = (40 / maxMag) * 0.156;
-    if (typeof viewerInstance.scalebar === "function") {
-      viewerInstance.scalebar({
-        type: window.OpenSeadragon.ScalebarType.MICROSCOPE,
-        location: window.OpenSeadragon.ScalebarLocation.BOTTOM_LEFT,
-        pixelsPerMeter: Math.round(1e6 / mppAtual),
-        color: "#f8fafc",
-        backgroundColor: "rgba(23, 23, 23, 0.85)",
-        fontFamily: "sans-serif",
-        barThickness: 2,
-        xOffset: 24,
-        yOffset: 24
-      });
-    }
     atualizarCardAnaliseOpticaCms(item, maxMag);
-
-    if (maxMagEl && !maxMagEl.__boundDziChange) {
-      maxMagEl.__boundDziChange = true;
-      maxMagEl.addEventListener("change", () => {
-        if (viewerInstance && viewerInstance.world && viewerInstance.world.getItemCount() > 0) {
-          const mg = Number(maxMagEl.value) || 40;
-          atualizarCardAnaliseOpticaCms(viewerInstance.world.getItemAt(0), mg);
-          if (typeof viewerInstance.scalebar === "function") {
-            viewerInstance.scalebar({
-              type: window.OpenSeadragon.ScalebarType.MICROSCOPE,
-              location: window.OpenSeadragon.ScalebarLocation.BOTTOM_LEFT,
-              pixelsPerMeter: Math.round(1e6 / ((40 / mg) * 0.156)),
-              color: "#f8fafc",
-              backgroundColor: "rgba(23, 23, 23, 0.85)",
-              fontFamily: "sans-serif",
-              barThickness: 2,
-              xOffset: 24,
-              yOffset: 24
-            });
-          }
-        }
-      });
-    }
 
     // Normaliza coordenadas 0..1 legadas antes de renderizar no editor
     const cs = item && typeof item.getContentSize === "function" ? item.getContentSize() : null;
@@ -1050,7 +1040,14 @@ export function atualizarCardAnaliseOpticaCms(item, maxMagNominal) {
   }
 
   const badgeEl = document.getElementById("dashDziBadgeMag");
-  const mppCalculado = ((40 / maxMag) * 0.156).toFixed(3);
+  let calibration;
+  try { calibration = readCalibration(); } catch { calibration = null; }
+  const mppCalculado = calibration ? Number(calibration.mpp).toFixed(3) : '—';
+  if (viewerInstance?.scalebar) {
+    viewerInstance.scalebar({ type: window.OpenSeadragon.ScalebarType.MICROSCOPE,
+      location: window.OpenSeadragon.ScalebarLocation.BOTTOM_LEFT,
+      pixelsPerMeter: calibration ? 1e6 / calibration.mpp : 0 });
+  }
   const summaryEl = document.getElementById("dashDziLineSummary");
   if (summaryEl) summaryEl.textContent = `${w} × ${h} px • ${maxMag}x (${mppCalculado} µm/px)`;
   if (badgeEl) badgeEl.textContent = `Nativa: ${maxMag}x`;
@@ -1460,12 +1457,12 @@ export async function publicarLaminaCms() {
   const statusEl = document.getElementById("statusLamina");
   const status = statusEl ? statusEl.value : "inativa";
   const imgUrlEl = document.getElementById("dashImgUrl");
-  const imagemUrl = imgUrlEl ? imgUrlEl.value.trim() : "";
+  const imagemUrl = normalizeImagePath(imgUrlEl?.value);
   const descEl = document.getElementById("dashEditorTexto");
   const rawDescHTML = descEl ? descEl.innerHTML : "";
   const descricaoHTML = sanitizarHTMLDescricao(rawDescHTML);
   if (!nome || !imagemUrl) { alert("Os campos 'Nome da Peca / Lamina' e 'Caminho do arquivo / pasta' sao obrigatorios para gravacao."); return; }
-  const pinos = editorPins.map((p) => ({
+  const pinos = (imagemDasMarcacoes === imagemUrl ? editorPins : []).map((p) => ({
     id: p.id,
     rotulo: p.rotulo,
     type: p.type || "pin",
@@ -1479,7 +1476,7 @@ export async function publicarLaminaCms() {
     stroke_color: p.stroke_color || "#d4af37",
     fill_color: p.fill_color || null
   }));
-  const questoes = editorQuestoes.map((q) => ({
+  const questoes = (imagemDasMarcacoes === imagemUrl ? editorQuestoes : []).map((q) => ({
     ...q,
     id: q.id,
     numero: q.numero,
@@ -1490,7 +1487,8 @@ export async function publicarLaminaCms() {
   // Coleta maxMagnification individual da lâmina
   const maxMagEl = document.getElementById("dashMaxMagnification");
   const maxMagnification = maxMagEl ? Number(maxMagEl.value) || 40 : 40;
-  const mpp = (40 / maxMagnification) * 0.156;
+  let calibration;
+  try { calibration = readCalibration({ validateRange: true }); } catch (error) { alert(error.message); return; }
   const laminaData = {
     nome,
     disciplina,
@@ -1503,10 +1501,16 @@ export async function publicarLaminaCms() {
     questoes,
     maxMagnification,
     objetivaCaptura: maxMagnification,
-    mpp: Number(mpp.toFixed(4)),
-    metodoCalibracao: "referencia_biologica_hemacia_7.5um",
+    ...calibration,
     dataModificacao: new Date().toISOString()
   };
+  if (laminaEmEdicaoId && imagemUrl !== imagemOriginalEmEdicao) {
+    // update() conserva os campos omitidos, inclusive a prévia e o manifesto da captura antiga.
+    Object.assign(laminaData, {
+      dziUrl: /\.dzi(?:[?#]|$)/i.test(imagemUrl) ? imagemUrl : null,
+      previewImage: null, thumbnailUrl: null, defaultCenter: null, opticsUrl: null, perfilOptico: null
+    });
+  }
   const statusBox = document.getElementById("dashCmsStatus");
   const btnPub = document.getElementById("btnPublicarCms");
   if (btnPub) btnPub.disabled = true;
@@ -1514,20 +1518,20 @@ export async function publicarLaminaCms() {
     let idGravado = laminaEmEdicaoId;
     if (typeof db !== "undefined" && db) {
       if (laminaEmEdicaoId) {
-        await db.collection("laminas").doc(laminaEmEdicaoId).update(laminaData);
+        await saveSlide(db.collection("laminas").doc(laminaEmEdicaoId), "update", laminaData, revisaoEmEdicao);
         invalidarCacheBusca();
         exibirToastDiscreto("Lâmina atualizada com sucesso no Cloud Firestore!", "emerald");
       } else {
         const docRef = db.collection("laminas").doc();
         idGravado = docRef.id;
-        await docRef.set({ ...laminaData, id: idGravado });
+        await saveSlide(docRef, "create", laminaData);
         invalidarCacheBusca();
         exibirToastDiscreto("Nova lâmina cadastrada no Cloud Firestore!", "emerald");
         if (statusBox) {
           const corBadge = status === "ativa" ? "text-emerald-800" : "text-rose-700";
           const idSafe = escaparHTML(String(idGravado || ""));
           statusBox.innerHTML = `
-            <div class="font-bold uppercase tracking-wider ${corBadge}">Lâmina Sincronizada (${escaparHTML(String(status).toUpperCase())})</div>
+            <div class="font-bold uppercase tracking-wider ${corBadge}">Lâmina cadastrada (${escaparHTML(String(status).toUpperCase())})</div>
             <div class="mt-1 text-slate-600 text-xs font-mono">ID: ${idSafe} (${pinos.length} marcações, ${questoes.length} questões vinculadas)</div>
             <a href="microscopio.html?id=${encodeURIComponent(String(idGravado || ""))}" target="_blank" rel="noopener noreferrer" class="mt-3 px-4 py-2 rounded-xl bg-white hover:bg-teal-50 text-teal-800 border border-teal-200 hover:border-teal-300 text-xs font-mono uppercase tracking-wider shadow-xs inline-flex items-center gap-2 cursor-pointer transition-all duration-200 no-underline">
               <span>Testar no Microscópio</span>
@@ -1537,43 +1541,6 @@ export async function publicarLaminaCms() {
           statusBox.classList.remove("hidden");
         }
       }
-
-      // Sincronização em segundo plano com o Supabase PostgreSQL (autenticada via Firebase ID Token)
-      try {
-        const currentUser =
-          typeof firebase !== "undefined" && typeof firebase.auth === "function"
-            ? firebase.auth().currentUser
-            : null;
-        const idToken = currentUser ? await currentUser.getIdToken() : null;
-        const syncHeaders = { "Content-Type": "application/json" };
-        if (idToken) {
-          syncHeaders["Authorization"] = `Bearer ${idToken}`;
-        }
-
-        const syncController = new AbortController();
-        const syncTimer = setTimeout(() => syncController.abort(), 5000);
-        fetch("/api/sync-supabase", {
-          method: "POST",
-          headers: syncHeaders,
-          signal: syncController.signal,
-          body: JSON.stringify({
-            laminaId: idGravado,
-            laminaData,
-            pinos
-          })
-        }).then(async (r) => {
-          const res = await r.json().catch(() => null);
-          if (r.ok && res && res.success) {
-            console.log("[Supabase Sync] Sincronização concluída com PostgreSQL no Supabase.");
-          } else {
-            console.warn("[Supabase Sync] Sincronização secundária rejeitada:", r.status, res?.error || "");
-          }
-        }).catch(e => {
-          console.warn("[Supabase Sync] Aviso: sincronização secundária assíncrona:", e.message);
-        }).finally(() => {
-          clearTimeout(syncTimer);
-        });
-      } catch (errSync) {}
 
       if (laminaEmEdicaoId) {
         resetarFormularioDashboard();
@@ -1585,7 +1552,7 @@ export async function publicarLaminaCms() {
     }
   } catch (err) {
     console.error("[Cloud Firestore] Erro de escrita:", err);
-    alert("Falha ao gravar no Cloud Firestore. Verifique conexao e permissoes de seguranca.");
+    alert(err.message || "Falha ao gravar no Cloud Firestore.");
   } finally {
     if (btnPub) btnPub.disabled = false;
   }
@@ -2322,6 +2289,7 @@ export async function salvarModuloFirestore() {
     }
 
     if (typeof db !== "undefined" && db) {
+      await requireCuratorSession(getAuthenticatedUser());
       await db.collection("modulos").doc(moduloEmEdicaoId).set(payload, { merge: true });
       mostrarToastCms(`Módulo "${titulo}" salvo e sincronizado em tempo real!`, "sucesso");
     } else {
@@ -2384,6 +2352,7 @@ export function mostrarToastCms(mensagem, tipo = "sucesso") {
 }
 
 export function encerrarPainelCms() {
+  if (stopSync) { stopSync(); stopSync = null; }
   modoCriacaoQuestao = false;
   setaPontoOrigem = null;
   clearTimeout(_editorAutoLoadTimer);
@@ -2400,6 +2369,12 @@ export function encerrarPainelCms() {
   if (viewerInstance && typeof viewerInstance.destroy === "function") {
     try { viewerInstance.destroy(); } catch (e) {}
     viewerInstance = null;
+  }
+  if (!getAuthenticatedUser()) {
+    acervoFirestoreCache = [];
+    const tbody = document.getElementById("tabelaAcervoCms");
+    if (tbody) tbody.innerHTML = "";
+    resetarFormularioDashboard();
   }
 }
 

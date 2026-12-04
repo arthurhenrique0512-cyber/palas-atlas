@@ -9,9 +9,15 @@
  * (como coloração genérica "Outra" ou thumbnail DZI) de lâminas já confirmadas
  * como ativas no Firestore — jamais como catálogo paralelo de fallback.
  */
+import { captureImagePath, normalizeImagePath, arquivoDaPrevia, imagemDoDocumento } from "./slide-capture.js?v=20261203";
 import { db } from "./firebase-config.js";
 
 const KNOWN_SLIDE_HINTS = {
+  '96ZYqoM2SV8p4fB2QgeM': {
+    stain: "Desgaste",
+    maxMag: 40,
+    previewImage: "assets/histologia/osso_maduro_desgaste_ct-preview.jpg"
+  },
   cw3XGCgUwN71XdlwkUe5: {
     stain: "Desgaste",
     maxMag: 40,
@@ -101,37 +107,21 @@ function sanitizePreviewUrl(rawUrl) {
 }
 
 export function derivePreviewImage(id, data = {}) {
-  const hint = KNOWN_SLIDE_HINTS[id];
-  const explicit = sanitizePreviewUrl(
-    data.thumbnailUrl || data.previewImage || data.imagemCapa || data.capaUrl || ""
-  );
-  if (explicit && !explicit.toLowerCase().endsWith(".dzi")) {
-    return explicit;
+  const source = sanitizePreviewUrl(captureImagePath(data));
+  const legacy = normalizeImagePath(data.dziUrl);
+  const oldPreview = legacy && legacy !== source ? legacy.replace(/\.dzi(?:[?#].*)?$/i, '-preview.jpg') : '';
+  const seedPreview = KNOWN_SLIDE_HINTS[id]?.previewImage;
+  const expected = source.replace(/\.dzi(?:[?#].*)?$/i, '-preview.jpg');
+  for (const value of [data.thumbnailUrl, data.previewImage, data.imagemCapa, data.capaUrl]) {
+    const url = sanitizePreviewUrl(value);
+    if (!url || /\.dzi(?:[?#]|$)/i.test(url)) continue;
+    const normalized = normalizeImagePath(url);
+    const filename = arquivoDaPrevia(normalized);
+    if (filename !== arquivoDaPrevia(expected) &&
+        (filename === arquivoDaPrevia(oldPreview) || (source && filename === arquivoDaPrevia(seedPreview)))) continue;
+    return imagemDoDocumento(normalized, id);
   }
-
-  const rawSource = sanitizePreviewUrl(
-    data.dziUrl || data.imagemUrl || data.imageUrl || data.caminhoImagemBase || ""
-  );
-  if (rawSource.toLowerCase().endsWith(".dzi")) {
-    const baseDzi = rawSource.replace(/\.dzi$/i, "");
-    if (baseDzi.includes("lamina-real1") || baseDzi.includes("pele")) {
-      return "assets/histologia/lamina-real1-preview.jpg";
-    }
-    if (baseDzi.includes("osso_maduro_desgaste_ct_3.0")) {
-      return "assets/histologia/osso_maduro_desgaste_ct_3.0-preview.jpg";
-    }
-    if (baseDzi.includes("osso_maduro_desgaste_ct_2.0")) {
-      return "assets/histologia/osso_maduro_desgaste_ct_2.0-preview.jpg";
-    }
-    if (baseDzi.includes("osso_maduro_desgaste_ct")) {
-      return "assets/histologia/osso_maduro_desgaste_ct-preview.jpg";
-    }
-    return `${baseDzi}-preview.jpg`;
-  }
-
-  if (rawSource) return rawSource;
-  if (hint?.previewImage) return hint.previewImage;
-  return "assets/histologia/osso_maduro_desgaste_ct_3.0-preview.jpg";
+  return imagemDoDocumento(expected || seedPreview || '', id);
 }
 
 function formatStainLabel(rawColoracao, maxMag, hint) {
@@ -149,7 +139,7 @@ function formatStainLabel(rawColoracao, maxMag, hint) {
 }
 
 export function normalizeActiveSlide(id, data) {
-  if (!data || String(data.status || "").toLowerCase().trim() !== "ativa") {
+  if (!data || data.status !== "ativa") {
     return null;
   }
   const cleanId = String(id || "").trim();

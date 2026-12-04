@@ -3,19 +3,19 @@
  * Responsável por gerenciar a navegação, transições de tela e vinculação de estado.
  */
 import { setFrenteAtiva, subscribe, getState } from "./state.js";
-import { initGlobalSearch } from "./search-engine.js?v=20261123v3";
-import { initHomeShowcase } from "./home-showcase.js?v=20261123v2";
+import { initGlobalSearch } from "./search-engine.js?v=20261203";
+import { initHomeShowcase } from "./home-showcase.js?v=20261203";
 import {
   abrirTopico,
   abrirDisciplinaHome,
   encerrarListenersCatalogo
-} from "./histology-catalog.js?v=20261123v6";
+} from "./histology-catalog.js?v=20261203";
 
 // Lazy loading sob demanda do dashboard-engine para otimizar o bundle do aluno
 let _dashboardEnginePromise = null;
 function carregarDashboardEngine() {
   if (!_dashboardEnginePromise) {
-    _dashboardEnginePromise = import("./dashboard-engine.js?v=20261118v3");
+    _dashboardEnginePromise = import("./dashboard-engine.js?v=20261203");
   }
   return _dashboardEnginePromise;
 }

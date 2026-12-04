@@ -5,10 +5,31 @@ service cloud.firestore {
     function isAdmin() {
       return request.auth != null
         && request.auth.token.firebase.sign_in_provider != 'anonymous'
-        && (
-          request.auth.token.admin == true
-          || request.auth.token.email != null
-        );
+        && request.auth.token.get('admin', false) == true
+        && curadorPermitido();
+    }
+
+    function curadorPermitido() {
+      let caminho = /databases/$(database)/documents/curadoria/politica;
+      return exists(caminho) && (
+        get(caminho).data.modo == 'claim' || (get(caminho).data.modo == 'emails'
+          && request.auth.token.get('email', '').lower() in get(caminho).data.emails)
+      );
+    }
+
+    match /curadoria/politica {
+      allow get: if isAdmin();
+    }
+
+    function sincronizacaoEnfileirada(id, removida) {
+      let caminho = /databases/$(database)/documents/sincronizacaoLaminas/$(id);
+      let anterior = exists(caminho) ? get(caminho).data.revision : 0;
+      return existsAfter(caminho) && (
+        getAfter(caminho).data.pending == true
+        && getAfter(caminho).data.removed == removida
+        && getAfter(caminho).data.revision is int
+        && getAfter(caminho).data.revision == anterior + 1
+      );
     }
 
     // Coleção oficial de lâminas e espécimes do Palas Atlas
@@ -18,13 +39,39 @@ service cloud.firestore {
       allow read: if resource == null || resource.data.status == 'ativa' || isAdmin();
 
       // Criação, atualização e exclusão restritas exclusivamente a administradores autenticados
-      allow write: if isAdmin();
+      allow create, update: if isAdmin() && sincronizacaoEnfileirada(laminaId, false)
+        && request.resource.data.revisaoEditorial ==
+          getAfter(/databases/$(database)/documents/sincronizacaoLaminas/$(laminaId)).data.revision;
+      allow delete: if isAdmin() && sincronizacaoEnfileirada(laminaId, true);
     }
 
     // Coleção de módulos curriculares e resumos morfológicos editáveis no CMS
     match /modulos/{moduloId} {
       allow read: if true;
       allow write: if isAdmin();
+    }
+
+    match /sincronizacaoLaminas/{id} {
+      function correspondeALamina(job) {
+        let caminho = /databases/$(database)/documents/laminas/$(id);
+        return job.removed is bool && (job.removed ? !existsAfter(caminho)
+          : existsAfter(caminho) && getAfter(caminho).data.revisaoEditorial == job.revision);
+      }
+      function novoTrabalho(anterior) {
+        let job = request.resource.data;
+        return job.pending == true && job.revision is int && job.revision == anterior + 1
+          && correspondeALamina(job)
+          && (!job.removed || exists(/databases/$(database)/documents/laminas/$(id)));
+      }
+      function confirmaTrabalho() {
+        let job = request.resource.data;
+        return resource.data.pending == true && job.pending == false
+          && job.diff(resource.data).affectedKeys().hasOnly(['pending'])
+          && correspondeALamina(job);
+      }
+      allow read: if isAdmin();
+      allow create: if isAdmin() && novoTrabalho(0);
+      allow update: if isAdmin() && (novoTrabalho(resource.data.revision) || confirmaTrabalho());
     }
 
     // Coleção de auditoria forense e monitoramento anti-raspagem

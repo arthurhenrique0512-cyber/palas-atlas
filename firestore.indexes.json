@@ -1,0 +1,69 @@
+{
+  "indexes": [
+    {
+      "collectionGroup": "laminas",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "status", "order": "ASCENDING" },
+        { "fieldPath": "imagemUrl", "order": "ASCENDING" }
+      ]
+    },
+    {
+      "collectionGroup": "laminas",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "status", "order": "ASCENDING" },
+        { "fieldPath": "dziUrl", "order": "ASCENDING" }
+      ]
+    },
+    {
+      "collectionGroup": "laminas",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "status", "order": "ASCENDING" },
+        { "fieldPath": "imageUrl", "order": "ASCENDING" }
+      ]
+    },
+    {
+      "collectionGroup": "laminas",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "status", "order": "ASCENDING" },
+        { "fieldPath": "caminhoImagemBase", "order": "ASCENDING" }
+      ]
+    },
+    {
+      "collectionGroup": "laminas",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "status", "order": "ASCENDING" },
+        { "fieldPath": "thumbnailUrl", "order": "ASCENDING" }
+      ]
+    },
+    {
+      "collectionGroup": "laminas",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "status", "order": "ASCENDING" },
+        { "fieldPath": "previewImage", "order": "ASCENDING" }
+      ]
+    },
+    {
+      "collectionGroup": "laminas",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "status", "order": "ASCENDING" },
+        { "fieldPath": "imagemCapa", "order": "ASCENDING" }
+      ]
+    },
+    {
+      "collectionGroup": "laminas",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "status", "order": "ASCENDING" },
+        { "fieldPath": "capaUrl", "order": "ASCENDING" }
+      ]
+    }
+  ],
+  "fieldOverrides": []
+}

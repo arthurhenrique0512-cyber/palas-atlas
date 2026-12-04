@@ -63,6 +63,7 @@
       else document.addEventListener('DOMContentLoaded', () => document.body.appendChild(div));
     });
   </script>
+  <style>#pgDashboard:not([data-curator]) > :not(#dashLoginOverlay) { display: none !important; }</style>
 </head>
 <body class="palas-surface-paper bg-[#f8fafc] text-slate-900 min-h-screen flex flex-col selection:bg-teal-600/20 selection:text-slate-900 antialiased">
 
@@ -391,7 +392,7 @@
             <div class="w-full max-w-xl mt-5 sm:mt-6 pt-4 sm:pt-5 border-t border-slate-200/80 flex flex-wrap items-center gap-x-3 sm:gap-x-5 gap-y-1.5 text-[11px] sm:text-xs font-medium text-slate-500 tabular-nums">
               <span>Acesso gratuito</span>
               <span class="inline-flex items-center gap-2 sm:gap-3"><span class="text-slate-300">&bull;</span><span id="heroActiveSlidesCount">Acervo digitalizado</span></span>
-              <span class="inline-flex items-center gap-2 sm:gap-3"><span class="hidden sm:inline text-slate-300" aria-hidden="true">&bull;</span><span>Escala calibrada em &micro;m</span></span>
+              <span class="inline-flex items-center gap-2 sm:gap-3"><span class="hidden sm:inline text-slate-300" aria-hidden="true">&bull;</span><span>Régua em &micro;m</span></span>
             </div>
           </div>
 
@@ -1260,7 +1261,7 @@
 
       <!-- ── MODAL DE LOGIN DO ADMINISTRADOR ─────────────────────────────── -->
       <!-- Exibido quando o usuário não está autenticado. Sobrepõe o CMS. -->
-      <div id="dashLoginOverlay" class="fixed lg:absolute inset-0 z-50 bg-slate-900/60 backdrop-blur-md flex items-center justify-center p-4 overflow-y-auto hidden">
+      <div id="dashLoginOverlay" class="fixed lg:absolute inset-0 z-50 bg-slate-900/60 backdrop-blur-md flex items-center justify-center p-4 overflow-y-auto">
         <div class="w-full max-w-md mx-auto bg-white border border-slate-200 rounded-2xl shadow-2xl p-5 sm:p-8 flex flex-col gap-4 sm:gap-6 relative my-auto">
 
           <!-- Botão Fechar Modal de Login / Voltar ao Início -->
@@ -1394,6 +1395,10 @@
         </div>
       </header>
 
+      <div id="slideSyncStatus" hidden class="shrink-0 bg-slate-50 border-b px-4 py-2 text-sm">
+        <span id="slideSyncText" role="status" aria-live="polite"></span>
+        <button id="retrySlideSync" type="button" hidden class="underline text-teal-800">Tentar novamente</button>
+      </div>
       <!-- TÓPICO 1: EDITOR DO ACERVO & MAPEAMENTO ÓPTICO (#topicoCmsEditor) -->
       <div id="topicoCmsEditor" class="w-full flex-1 flex flex-col lg:flex-row overflow-y-auto lg:overflow-hidden bg-slate-100">
         
@@ -1554,6 +1559,7 @@
                 <select
                   id="dashMaxMagnification"
                   class="w-full bg-slate-50 border border-slate-200 focus:border-teal-700 focus:bg-white text-xs text-slate-800 rounded-lg px-2.5 py-2 outline-none transition-colors cursor-pointer appearance-none">
+                  <option value="4">4x</option>
                   <option value="10">10x</option>
                   <option value="20">20x</option>
                   <option value="40" selected>40x</option>
@@ -1571,6 +1577,18 @@
               </div>
             </div>
           </div>
+
+          <fieldset id="dashCalibration" class="bg-white border border-slate-200 rounded-xl p-4 text-sm space-y-2">
+            <legend class="font-semibold">Calibração da régua</legend>
+            <label for="calibrationMode">Origem da escala</label>
+            <select id="calibrationMode" class="w-full border rounded-lg p-2"><option value="estimate">Estimar pela objetiva</option></select>
+            <div id="calibrationReference" hidden>
+              <p>Use o micrômetro na mesma configuração e resolução da imagem final.</p>
+              <label>Equipamento (câmera e adaptador) <input id="calibrationEquipment" maxlength="120" class="w-full border rounded-lg p-2"></label>
+              <label>Distância conhecida (µm) <input id="calibrationUm" type="number" min="0" step="any" class="w-full border rounded-lg p-2"></label>
+              <label>Distância na imagem (px) <input id="calibrationPx" type="number" min="0" step="any" class="w-full border rounded-lg p-2"></label>
+            </div>
+          </fieldset>
 
           <!-- SEÇÃO C: DESCRIÇÃO HISTOPATOLÓGICA COM VÍNCULO DE PINOS -->
           <div class="bg-white border border-slate-200/80 rounded-xl p-4 sm:p-5 shadow-xs space-y-3.5 shrink-0">
@@ -2200,11 +2218,11 @@
   <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-firestore.js"></script>
   <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-auth.js"></script>
   <!-- Módulo de Autenticação do Dashboard — carregado após os SDKs do Firebase (escopo global via CDN) -->
-  <script src="js/auth.js?v=20261121v5"></script>
+  <script type="module" src="js/auth.js?v=20261203"></script>
   
   <!-- Módulos JS Locais com Cache Busting -->
-  <script type="module" src="js/slide-security.js?v=20261121v5"></script>
-  <script type="module" src="js/main.js?v=20261123v10"></script>
+  <script type="module" src="js/slide-security.js?v=20261203"></script>
+  <script type="module" src="js/main.js?v=20261203"></script>
   <!-- COOKIE CONSENT BANNER (BARRA DISCRETA) -->
   <div id="cookieBanner" class="palas-glass-instrument fixed bottom-3 left-3 right-3 sm:bottom-5 sm:left-auto sm:right-5 sm:translate-x-0 sm:w-auto sm:max-w-md z-[9999] bg-white/95 backdrop-blur-md border border-slate-200/90 px-4 py-3 rounded-xl shadow-[0_12px_32px_rgba(15,23,42,0.12)] flex-col sm:flex-row sm:items-center justify-between gap-2.5 sm:gap-4 text-xs text-slate-600 leading-snug hidden">
     <p class="m-0">Usamos apenas armazenamento local essencial para preferências e anotações de estudo.</p>
