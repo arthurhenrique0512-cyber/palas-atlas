@@ -1057,7 +1057,12 @@ export function atualizarCardAnaliseOpticaCms(item, maxMagNominal) {
 
 export function adicionarPinoEditor(x, y, customLabel, customId, tipo = "pin", geomData = null) {
   if (!viewerInstance || !viewerInstance.viewport) return;
-  const pinId = customId || `pin_${Date.now()}_${Math.floor(Math.random() * 1000)}`;
+  const secureSuffix = (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function")
+    ? crypto.randomUUID().slice(0, 8)
+    : (typeof crypto !== "undefined" && typeof crypto.getRandomValues === "function"
+        ? Array.from(crypto.getRandomValues(new Uint8Array(4)), (b) => b.toString(16).padStart(2, "0")).join("")
+        : String(Date.now()));
+  const pinId = customId || `pin_${Date.now()}_${secureSuffix}`;
   const numeroSequencial = editorPins.length + 1;
   const rotulo = customLabel || `P${numeroSequencial}`;
   const pinoData = {

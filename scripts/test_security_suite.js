@@ -8,7 +8,6 @@
 
 const fs = require('fs');
 const path = require('path');
-const { Client } = require('pg');
 
 // Carrega variáveis do .env.local
 if (fs.existsSync('.env.local')) {
@@ -55,8 +54,15 @@ async function runPenetrationSuite() {
   // --------------------------------------------------------------------------
   console.log('--- GRUPO 1: Storage e Políticas no Supabase em Produção ---');
   if (DB_PASSWORD) {
+    const { Client } = require('pg');
     const connStr = `postgresql://postgres.${DB_REF}:${encodeURIComponent(DB_PASSWORD)}@aws-0-us-east-1.pooler.supabase.com:6543/postgres`;
-    const client = new Client({ connectionString: connStr, ssl: { rejectUnauthorized: false } });
+    const caPath = process.env.SUPABASE_CA_CERT_PATH || path.join(__dirname, 'certs', 'prod-ca-2021.crt');
+    const sslConfig = process.env.SUPABASE_CA_CERT
+      ? { rejectUnauthorized: true, ca: process.env.SUPABASE_CA_CERT.replace(/\\n/g, '\n') }
+      : (fs.existsSync(caPath)
+          ? { rejectUnauthorized: true, ca: fs.readFileSync(caPath, 'utf8') }
+          : { rejectUnauthorized: process.env.ALLOW_INSECURE_DB_TLS !== 'true' });
+    const client = new Client({ connectionString: connStr, ssl: sslConfig });
     await client.connect();
 
     // 1.1 Bucket laminas-dzi deve ser estritamente privado

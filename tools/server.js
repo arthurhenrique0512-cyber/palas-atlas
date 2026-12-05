@@ -3,8 +3,13 @@ const fs = require('fs');
 const path = require('path');
 const url = require('url');
 
-const PORT = process.env.PORT || 8080;
+// Marca explicitamente execução local de desenvolvimento para módulos compartilhados
+process.env.PALAS_LOCAL_SERVER = 'true';
+
+const PORT = Number(process.env.PORT) || 8080;
+const HOST = process.env.HOST || '127.0.0.1';
 const ROOT = path.resolve(__dirname, '..');
+const MAX_POST_BODY_BYTES = 1024 * 1024; // 1 MB
 
 // Carrega .env.local em desenvolvimento para alinhar com as Netlify Functions
 const envPath = path.join(ROOT, '.env.local');
@@ -42,6 +47,45 @@ const MIME_TYPES = {
   '.ttf': 'font/ttf'
 };
 
+const BLOCKED_PREFIXES = [
+  '/netlify/',
+  '/scripts/',
+  '/supabase/',
+  '/tmp/',
+  '/app/',
+  '/lib/',
+  '/node_modules/'
+];
+
+const BLOCKED_EXACT = new Set([
+  '/tools/server.js',
+  '/assets/histologia/manifest.json',
+  '/firestore.rules',
+  '/firestore.indexes.json',
+  '/firebase.json',
+  '/netlify.toml',
+  '/package.json',
+  '/package-lock.json',
+  '/tailwind.config.js'
+]);
+
+function isBlockedStaticPath(pathname) {
+  const normalized = pathname.replace(/\\/g, '/').toLowerCase();
+  const segments = normalized.split('/').filter(Boolean);
+  if (segments.some((seg) => seg.startsWith('.'))) return true;
+  if (BLOCKED_EXACT.has(normalized)) return true;
+  if (BLOCKED_PREFIXES.some((prefix) => normalized.startsWith(prefix))) return true;
+  return false;
+}
+
+function getLocalAllowedOrigin(req) {
+  const origin = String(req.headers.origin || '').trim();
+  if (/^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/i.test(origin)) {
+    return origin;
+  }
+  return null;
+}
+
 function sendFunctionResult(res, result) {
   const outHeaders = { ...(result.headers || {}) };
   res.writeHead(result.statusCode || 200, outHeaders);
@@ -71,9 +115,15 @@ function buildFunctionEvent(req, parsedUrl, body = '') {
 }
 
 const server = http.createServer(async (req, res) => {
-  res.setHeader('Access-Control-Allow-Origin', '*');
+  const allowedOrigin = getLocalAllowedOrigin(req);
+  if (allowedOrigin) {
+    res.setHeader('Access-Control-Allow-Origin', allowedOrigin);
+    res.setHeader('Vary', 'Origin');
+  }
   res.setHeader('Access-Control-Allow-Methods', 'GET, POST, HEAD, OPTIONS');
   res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization, Accept');
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('X-Frame-Options', 'SAMEORIGIN');
 
   if (req.method === 'OPTIONS') {
     res.writeHead(204);
@@ -82,7 +132,14 @@ const server = http.createServer(async (req, res) => {
   }
 
   const parsedUrl = url.parse(req.url, true);
-  let pathname = decodeURIComponent(parsedUrl.pathname);
+  let pathname;
+  try {
+    pathname = decodeURIComponent(parsedUrl.pathname || '/');
+  } catch {
+    res.writeHead(400, { 'Content-Type': 'text/plain; charset=utf-8' });
+    res.end('Bad Request');
+    return;
+  }
 
   if (pathname === '/') {
     pathname = '/index.html';
@@ -110,19 +167,41 @@ const server = http.createServer(async (req, res) => {
     return;
   }
 
-  if (pathname === '/api/sync-supabase' && ['GET','POST'].includes(req.method)) {
+  if (pathname === '/api/sync-supabase' && ['GET', 'POST'].includes(req.method)) {
     let body = '';
-    req.on('data', chunk => { body += chunk; });
+    let receivedBytes = 0;
+    let aborted = false;
+
+    req.on('data', (chunk) => {
+      receivedBytes += chunk.length;
+      if (receivedBytes > MAX_POST_BODY_BYTES) {
+        aborted = true;
+        res.writeHead(413, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'Payload excede o limite permitido.' }));
+        req.destroy();
+        return;
+      }
+      body += chunk.toString('utf8');
+    });
+
     req.on('end', async () => {
+      if (aborted) return;
       try {
         const syncFn = require('../netlify/functions/sync-supabase.js');
         const result = await syncFn.handler(buildFunctionEvent(req, parsedUrl, body), {});
         sendFunctionResult(res, result);
       } catch (err) {
+        console.error('[Local Server] Erro em /api/sync-supabase:', err);
         res.writeHead(500, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: err.message }));
+        res.end(JSON.stringify({ error: 'Erro interno no servidor local.' }));
       }
     });
+    return;
+  }
+
+  if (isBlockedStaticPath(pathname)) {
+    res.writeHead(403, { 'Content-Type': 'text/plain; charset=utf-8' });
+    res.end('Forbidden');
     return;
   }
 
@@ -130,7 +209,7 @@ const server = http.createServer(async (req, res) => {
 
   // Security check: ensure file is inside ROOT
   if (filePath !== ROOT && !filePath.startsWith(ROOT + path.sep)) {
-    res.writeHead(403, { 'Content-Type': 'text/plain' });
+    res.writeHead(403, { 'Content-Type': 'text/plain; charset=utf-8' });
     res.end('Forbidden');
     return;
   }
@@ -150,8 +229,8 @@ const server = http.createServer(async (req, res) => {
 
   fs.stat(filePath, (err, stats) => {
     if (err || !stats.isFile()) {
-      res.writeHead(404, { 'Content-Type': 'text/plain' });
-      res.end('File Not Found: ' + pathname);
+      res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
+      res.end('File Not Found');
       return;
     }
 
@@ -169,8 +248,8 @@ const server = http.createServer(async (req, res) => {
   });
 });
 
-server.listen(PORT, '0.0.0.0', () => {
-  console.log(`[Palas Atlas Server] Running at:`);
+server.listen(PORT, HOST, () => {
+  console.log(`[Palas Atlas Server] Running securely on ${HOST}:${PORT}:`);
   console.log(`  - Home:        http://localhost:${PORT}/`);
   console.log(`  - Microscópio: http://localhost:${PORT}/microscopio.html?id=cw3XGCgUwN71XdlwkUe5`);
   console.log(`  - Captura:     http://localhost:${PORT}/tools/fiji/assistente_captura.html`);

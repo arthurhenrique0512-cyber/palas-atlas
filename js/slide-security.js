@@ -115,20 +115,37 @@ class SlideSecurityEngine {
   }
 
   /**
+   * Gera identificador aleatório criptograficamente seguro (CSPRNG)
+   */
+  _gerarHexSeguro(bytes = 8) {
+    if (typeof crypto !== 'undefined') {
+      if (typeof crypto.randomUUID === 'function' && bytes >= 8) {
+        return crypto.randomUUID().replace(/-/g, '').slice(0, bytes * 2).toUpperCase();
+      }
+      if (typeof crypto.getRandomValues === 'function') {
+        const buf = new Uint8Array(bytes);
+        crypto.getRandomValues(buf);
+        return Array.from(buf, (b) => b.toString(16).padStart(2, '0')).join('').toUpperCase();
+      }
+    }
+    return Date.now().toString(16).toUpperCase();
+  }
+
+  /**
    * Gera ou recupera um identificador anônimo rastreável baseado no navegador
    */
   _obterIdentificadorSessao() {
     try {
       let anonId = sessionStorage.getItem('palas_sec_sid');
       if (!anonId) {
-        const rand = Math.random().toString(36).substring(2, 10).toUpperCase();
+        const rand = this._gerarHexSeguro(8);
         const ts = Date.now().toString(36).toUpperCase();
         anonId = `EST-${ts}-${rand}`;
         sessionStorage.setItem('palas_sec_sid', anonId);
       }
       return anonId;
     } catch (e) {
-      return `SID-${Math.floor(Math.random() * 900000 + 100000)}`;
+      return `SID-${this._gerarHexSeguro(6)}`;
     }
   }
 

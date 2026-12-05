@@ -76,14 +76,11 @@ service cloud.firestore {
 
     // Coleção de auditoria forense e monitoramento anti-raspagem
     match /laminas_access_audit/{auditId} {
-      // Registro de telemetria validado contra abuso de payload
-      allow create: if request.resource.data.keys().hasAll(['laminaId'])
-        && request.resource.data.keys().size() <= 10
-        && request.resource.data.laminaId is string
-        && request.resource.data.laminaId.size() > 0
-        && request.resource.data.laminaId.size() <= 128;
+      // Escrita cliente desabilitada (evita abuso de cota e envenenamento de logs);
+      // registros forenses devem ser gravados exclusivamente pelo backend serverless.
+      allow create: if false;
 
-      // Leitura e edição restritas exclusivamente a administradores
+      // Leitura e gestão restritas exclusivamente a administradores
       allow read, update, delete: if isAdmin();
     }
 
