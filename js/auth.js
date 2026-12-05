@@ -87,11 +87,11 @@ function _showAuthError(msg) {
 
 function _mapFirebaseError(code) {
   const m = {
-    'auth/user-not-found':         'E-mail não encontrado.',
-    'auth/wrong-password':         'Senha incorreta.',
-    'auth/invalid-email':          'E-mail inválido.',
-    'auth/too-many-requests':      'Muitas tentativas. Tente mais tarde.',
-    'auth/invalid-credential':     'Credenciais inválidas.',
+    'auth/user-not-found':         'E-mail ou senha inválidos.',
+    'auth/wrong-password':         'E-mail ou senha inválidos.',
+    'auth/invalid-email':          'E-mail ou senha inválidos.',
+    'auth/invalid-credential':     'E-mail ou senha inválidos.',
+    'auth/too-many-requests':      'Muitas tentativas. Tente novamente mais tarde.',
     'auth/network-request-failed': 'Sem conexão. Verifique sua internet.',
   };
   return m[code] || 'Erro ao autenticar. Tente novamente.';

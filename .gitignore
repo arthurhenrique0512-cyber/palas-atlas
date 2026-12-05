@@ -15,9 +15,16 @@ tmp/
 # Local binaries / apps
 *.app/
 
-# OS metadata
+# OS metadata & Secrets
 Thumbs.db
-.env*.local
+.env
+.env.*
+!.env.example
+
+# Binários locais não versionáveis
+*.exe
+*.dll
+*.chm
 
 # Estúdio de Produção de Mídia Palas Atlas
 context/

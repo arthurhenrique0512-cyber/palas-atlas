@@ -31,15 +31,33 @@ const connectionStrings = [
   `postgresql://postgres:${senha}@db.${DB_REF}.supabase.co:5432/postgres`
 ];
 
+function buildDbSslConfig() {
+  const caInline = process.env.SUPABASE_CA_CERT;
+  const caPath = process.env.SUPABASE_CA_CERT_PATH || path.join(__dirname, 'certs', 'prod-ca-2021.crt');
+
+  if (caInline && caInline.trim()) {
+    return { rejectUnauthorized: true, ca: caInline.replace(/\\n/g, '\n') };
+  }
+  if (fs.existsSync(caPath)) {
+    return { rejectUnauthorized: true, ca: fs.readFileSync(caPath, 'utf8') };
+  }
+  if (process.env.ALLOW_INSECURE_DB_TLS === 'true') {
+    console.warn('[Palas Atlas] AVISO DE SEGURANÇA: ALLOW_INSECURE_DB_TLS=true ativo. Configure SUPABASE_CA_CERT para validação TLS estrita.');
+    return { rejectUnauthorized: false };
+  }
+  return { rejectUnauthorized: true };
+}
+
 async function runMigrations() {
   let client = null;
   let connected = false;
+  const sslConfig = buildDbSslConfig();
 
   for (const connStr of connectionStrings) {
     console.log(`[Palas Atlas] Tentando conectar via ${connStr.split('@')[1]}...`);
     client = new Client({
       connectionString: connStr,
-      ssl: { rejectUnauthorized: false },
+      ssl: sslConfig,
       connectionTimeoutMillis: 8000
     });
 
