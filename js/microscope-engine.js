@@ -1451,6 +1451,7 @@ export function renderizarQuestoesNaSidebar(questoes) {
     const numeroQSafe = escaparHTML(String(numeroQ));
     const tituloQ = q.titulo || q.pergunta || (q.enunciado ? (q.enunciado.length > 70 ? q.enunciado.slice(0, 67) + '...' : q.enunciado) : `Questão ${numeroQ}`);
     const enunciadoQ = q.enunciado && q.enunciado !== tituloQ ? q.enunciado : "";
+    const gabaritoQ = String(q.gabarito || q.resposta || q.respostaEsperada || "").trim();
 
     const chaveStorage = `palasAtlas.respostas.${laminaId}.${qIdRaw}`;
     let respostaSalva = "";
@@ -1520,6 +1521,33 @@ export function renderizarQuestoesNaSidebar(questoes) {
             class="palas-input-recessed w-full bg-white border border-slate-300 focus:border-teal-700 focus:ring-1 focus:ring-teal-700/25 rounded-lg p-2.5 text-xs text-slate-800 placeholder-slate-400 font-sans leading-relaxed outline-none transition-all"
           >${escaparHTML(respostaSalva)}</textarea>
         </div>
+
+        ${gabaritoQ ? `
+          <div class="pt-1 border-t border-slate-100">
+            <button
+              type="button"
+              data-questao-gabarito-toggle="${qIdSafe}"
+              aria-expanded="false"
+              aria-controls="gabarito-box-${qIdSafe}"
+              class="w-full flex items-center justify-between gap-2 py-1.5 px-2.5 rounded-lg bg-slate-50 hover:bg-slate-100 border border-slate-200/80 text-[11px] font-medium text-slate-700 hover:text-slate-900 transition-colors cursor-pointer"
+            >
+              <span data-gabarito-label>Ver gabarito</span>
+              <svg data-gabarito-chevron class="w-3.5 h-3.5 text-slate-400 transition-transform duration-200 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7"/>
+              </svg>
+            </button>
+            <div
+              id="gabarito-box-${qIdSafe}"
+              data-questao-gabarito-box="${qIdSafe}"
+              class="hidden mt-2 rounded-lg border border-teal-200/80 bg-teal-50/50 p-3 space-y-1"
+            >
+              <span class="block text-[10px] palas-mono-tech uppercase tracking-wider font-semibold text-teal-800">
+                Gabarito
+              </span>
+              <p class="text-xs text-slate-800 font-sans leading-relaxed whitespace-pre-line">${escaparHTML(gabaritoQ)}</p>
+            </div>
+          </div>
+        ` : ''}
       </div>
     `;
   }).join("");
@@ -1563,6 +1591,20 @@ export function renderizarQuestoesNaSidebar(questoes) {
   if (!container.__eventosRespostasVinculados) {
     container.__eventosRespostasVinculados = true;
     container.addEventListener("click", (evento) => {
+      const btnGabarito = evento.target.closest("[data-questao-gabarito-toggle]");
+      if (btnGabarito) {
+        const qid = btnGabarito.getAttribute("data-questao-gabarito-toggle");
+        const box = qid ? document.getElementById(`gabarito-box-${qid}`) : null;
+        if (box) {
+          const abrindo = box.classList.toggle("hidden") === false;
+          btnGabarito.setAttribute("aria-expanded", String(abrindo));
+          const label = btnGabarito.querySelector("[data-gabarito-label]");
+          if (label) label.textContent = abrindo ? "Ocultar gabarito" : "Ver gabarito";
+          const chevron = btnGabarito.querySelector("[data-gabarito-chevron]");
+          if (chevron) chevron.classList.toggle("rotate-180", abrindo);
+        }
+        return;
+      }
       const btnFocus = evento.target.closest("[data-questao-focus-id]");
       if (!btnFocus) return;
       const qid = btnFocus.getAttribute("data-questao-focus-id");

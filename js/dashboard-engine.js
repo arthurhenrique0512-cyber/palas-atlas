@@ -733,6 +733,7 @@ export async function editarLaminaCms(id) {
       id: q.id || `q_${Date.now()}_${i}`,
       numero: q.numero || (i + 1),
       titulo: q.titulo || q.enunciado || "",
+      gabarito: q.gabarito || q.resposta || q.respostaEsperada || "",
       x: Number(q.x) || 0,
       y: Number(q.y) || 0
     };
@@ -1013,6 +1014,7 @@ export async function carregarImagemNoEditor(urlParam, isDziParam, isAutoLoad) {
         id: 'q_' + Date.now(),
         numero: editorQuestoes.length + 1,
         titulo: '',
+        gabarito: '',
         x: Math.round(imagePoint.x * 100) / 100,
         y: Math.round(imagePoint.y * 100) / 100
       };
@@ -1544,6 +1546,7 @@ export async function publicarLaminaCms() {
     id: q.id,
     numero: q.numero,
     titulo: (q.titulo || "").trim(),
+    gabarito: (q.gabarito || "").trim(),
     x: q.x,
     y: q.y
   }));
@@ -1751,6 +1754,12 @@ export function atualizarTituloQuestaoCms(id, value) {
   }
 }
 
+export function atualizarGabaritoQuestaoCms(id, value) {
+  const q = editorQuestoes.find((item) => item.id === id);
+  if (!q) return;
+  q.gabarito = value || "";
+}
+
 export function excluirQuestaoCms(id) {
   const index = editorQuestoes.findIndex((item) => item.id === id);
   if (index === -1) return;
@@ -1806,10 +1815,17 @@ function atualizarInterfaceListaQuestoes() {
       else if (action === "delete") excluirQuestaoCms(qid);
     });
     containerLista.addEventListener("input", (e) => {
-      const ta = e.target.closest("textarea[data-q-input-id]");
-      if (!ta) return;
-      const qid = ta.getAttribute("data-q-input-id");
-      if (qid) atualizarTituloQuestaoCms(qid, ta.value);
+      const taTitulo = e.target.closest("textarea[data-q-input-id]");
+      if (taTitulo) {
+        const qid = taTitulo.getAttribute("data-q-input-id");
+        if (qid) atualizarTituloQuestaoCms(qid, taTitulo.value);
+        return;
+      }
+      const taGabarito = e.target.closest("textarea[data-q-gabarito-id]");
+      if (taGabarito) {
+        const qid = taGabarito.getAttribute("data-q-gabarito-id");
+        if (qid) atualizarGabaritoQuestaoCms(qid, taGabarito.value);
+      }
     });
   }
 
@@ -1855,13 +1871,24 @@ function atualizarInterfaceListaQuestoes() {
           </div>
         </div>
 
-        <div>
+        <div class="space-y-1">
+          <label for="dashQuestaoTitulo_${qIdSafe}" class="block text-[10px] font-mono uppercase tracking-wider text-slate-500">Pergunta</label>
           <textarea 
             id="dashQuestaoTitulo_${qIdSafe}" 
             data-q-input-id="${qIdSafe}"
             rows="2"
             placeholder="Título / Pergunta da questão..." 
             class="w-full bg-white border border-slate-200 focus:border-teal-700 text-xs text-slate-900 rounded-lg p-2.5 outline-none transition-colors font-sans placeholder-slate-400 resize-y leading-relaxed">${escaparHTML(q.titulo || '')}</textarea>
+        </div>
+
+        <div class="space-y-1">
+          <label for="dashQuestaoGabarito_${qIdSafe}" class="block text-[10px] font-mono uppercase tracking-wider text-teal-800">Gabarito / Resposta esperada</label>
+          <textarea 
+            id="dashQuestaoGabarito_${qIdSafe}" 
+            data-q-gabarito-id="${qIdSafe}"
+            rows="3"
+            placeholder="Resposta esperada (exibida ao aluno ao clicar em Ver gabarito)..." 
+            class="w-full bg-white border border-slate-200 focus:border-teal-700 text-xs text-slate-800 rounded-lg p-2.5 outline-none transition-colors font-sans placeholder-slate-400 resize-y leading-relaxed">${escaparHTML(q.gabarito || '')}</textarea>
         </div>
 
         <div class="flex items-center justify-between text-[10px] font-mono text-slate-500 pt-0.5 border-t border-slate-200/70">
@@ -2559,7 +2586,7 @@ Object.assign(window.App, {
   atualizarTopicosCms, carregarImagemNoEditor, adicionarPinoEditor,
   editarRotuloPinoCms, excluirPinoCms, vincularTextoAoPino,
   inicializarEventosPreviewInterativo, osdEditorAction, publicarLaminaCms,
-  ativarModoNovaQuestao, atualizarTituloQuestaoCms, excluirQuestaoCms, focarQuestaoNoEditor,
+  ativarModoNovaQuestao, atualizarTituloQuestaoCms, atualizarGabaritoQuestaoCms, excluirQuestaoCms, focarQuestaoNoEditor,
   focarPinoEditor,
   atualizarCardAnaliseOpticaCms,
   carregarListaDeAssets, onAssetSelecionado, alternarModoCaminhoManual,

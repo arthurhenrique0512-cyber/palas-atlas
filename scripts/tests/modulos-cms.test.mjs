@@ -31,6 +31,7 @@ async function openAtlasPage(t, { urlPath = '/index.html', initialModulos = {}, 
 
           const modulosMap = new Map(Object.entries(${JSON.stringify(initialModulos)}));
           const laminasList = ${JSON.stringify(initialLaminas)};
+          const sincronizacaoMap = new Map();
           const modulosListeners = new Set();
           const laminasListeners = new Set();
 
@@ -44,10 +45,59 @@ async function openAtlasPage(t, { urlPath = '/index.html', initialModulos = {}, 
           }
 
           window.__mockModulosMap = modulosMap;
+          window.__mockLaminasList = laminasList;
+          window.__lastSavedSlide = null;
+          window.__alerts = [];
           window.__emitMockModulos = emitModulos;
           window.confirm = () => true;
+          window.alert = msg => { window.__alerts.push(String(msg)); };
+
+          function docSnapshot(col, id) {
+            if (col === 'sincronizacaoLaminas') {
+              if (!sincronizacaoMap.has(id)) return { id, exists: false, data: () => undefined };
+              return { id, exists: true, data: () => ({ ...sincronizacaoMap.get(id) }) };
+            }
+            const found = laminasList.find(l => l.id === id);
+            if (!found) return { id, exists: false, data: () => undefined };
+            return { id, exists: true, data: () => ({ ...found.data }) };
+          }
 
           const mockDb = {
+            async runTransaction(fn) {
+              const tx = {
+                async get(ref) { return docSnapshot(ref.__col, ref.id); },
+                set(ref, payload) {
+                  if (ref.__col === 'sincronizacaoLaminas') {
+                    sincronizacaoMap.set(ref.id, { ...payload });
+                  } else if (ref.__col === 'laminas') {
+                    const idx = laminasList.findIndex(l => l.id === ref.id);
+                    if (idx >= 0) laminasList[idx].data = { ...payload };
+                    else laminasList.push({ id: ref.id, data: { ...payload } });
+                    window.__lastSavedSlide = { id: ref.id, data: { ...payload } };
+                  }
+                },
+                update(ref, payload) {
+                  if (ref.__col === 'sincronizacaoLaminas') {
+                    const prev = sincronizacaoMap.get(ref.id) || {};
+                    sincronizacaoMap.set(ref.id, { ...prev, ...payload });
+                  } else if (ref.__col === 'laminas') {
+                    const idx = laminasList.findIndex(l => l.id === ref.id);
+                    const prev = idx >= 0 ? laminasList[idx].data : {};
+                    const next = { ...prev, ...payload };
+                    if (idx >= 0) laminasList[idx].data = next;
+                    else laminasList.push({ id: ref.id, data: next });
+                    window.__lastSavedSlide = { id: ref.id, data: next };
+                  }
+                },
+                delete(ref) {
+                  if (ref.__col === 'laminas') {
+                    const idx = laminasList.findIndex(l => l.id === ref.id);
+                    if (idx >= 0) laminasList.splice(idx, 1);
+                  }
+                }
+              };
+              return fn(tx);
+            },
             collection(name) {
               if (name === 'modulos') {
                 return {
@@ -78,6 +128,23 @@ async function openAtlasPage(t, { urlPath = '/index.html', initialModulos = {}, 
                   }
                 };
               }
+              if (name === 'sincronizacaoLaminas') {
+                return {
+                  where(field, op, val) {
+                    const filtered = () => Array.from(sincronizacaoMap.entries()).filter(([, v]) => v[field] === val);
+                    return {
+                      onSnapshot(cb) {
+                        setTimeout(() => cb(makeSnapshot(filtered())), 10);
+                        return () => {};
+                      },
+                      async get() { return makeSnapshot(filtered()); }
+                    };
+                  },
+                  doc(id) {
+                    return { id, __col: 'sincronizacaoLaminas', async get() { return docSnapshot('sincronizacaoLaminas', id); } };
+                  }
+                };
+              }
               return {
                 where(field, op, val) {
                   return {
@@ -97,14 +164,11 @@ async function openAtlasPage(t, { urlPath = '/index.html', initialModulos = {}, 
                   setTimeout(() => cb(makeSnapshot(laminasList.map(l => [l.id, l.data]))), 10);
                   return () => {};
                 },
-                doc(id) {
+                doc(id = 'doc_' + Date.now()) {
                   return {
                     id,
-                    async get() {
-                      const found = laminasList.find(l => l.id === id);
-                      if (!found) return { id, exists: false, data: () => undefined };
-                      return { id, exists: true, data: () => ({ ...found.data }) };
-                    }
+                    __col: 'laminas',
+                    async get() { return docSnapshot('laminas', id); }
                   };
                 }
               };
@@ -175,6 +239,14 @@ async function openAtlasPage(t, { urlPath = '/index.html', initialModulos = {}, 
     const url = new URL(reqUrl);
     if (url.hostname !== 'atlas.test') return route.abort();
     if (url.pathname === '/api/sync-supabase') {
+      if (route.request().method() === 'POST') {
+        let body = {};
+        try { body = route.request().postDataJSON() || {}; } catch {}
+        return route.fulfill({
+          contentType: 'application/json',
+          body: JSON.stringify({ success: true, laminaId: body.laminaId, revision: body.revision })
+        });
+      }
       return route.fulfill({ contentType: 'application/json', body: JSON.stringify({ curator: true }) });
     }
     if (url.pathname === '/api/assets') {
@@ -530,4 +602,113 @@ test('microscópio remove barra Anterior/Próxima, recolhe pontos de interesse e
   await page.click('#btnTogglePontosInteresse');
   assert.equal(await page.locator('#listaPontosInteresseContainer').evaluate(el => el.classList.contains('hidden')), true);
   assert.equal(pageErrors.length, 0);
+});
+
+test('gabarito expansível no Microscópio e edição/persistência de gabarito no CMS', async t => {
+  const slideComGabarito = {
+    id: 'FFGk5d9kOAct5HIDdjQ7',
+    data: {
+      status: 'ativa',
+      nome: 'Osso Maduro (10x)',
+      disciplina: 'histologia',
+      topico: 'osseo',
+      coloracao: 'Desgaste',
+      maxMagnification: 10,
+      objetivaCaptura: 10,
+      mpp: 0.624,
+      fotoLargura: 640,
+      fotoAltura: 480,
+      revisaoEditorial: 5,
+      imagemUrl: 'assets/histologia/osso_maduro_desgaste_ct_2.0.dzi',
+      descricaoHTML: '<p>Corte por desgaste.</p>',
+      pinos: [],
+      questoes: [
+        {
+          id: 'q-1',
+          numero: 1,
+          titulo: 'Identifique a unidade estrutural delimitada.',
+          gabarito: 'Ósteon (sistema de Havers).\nComposto por <script>alert(1)</script> e lamelas concêntricas.',
+          x: 500,
+          y: 400
+        },
+        {
+          id: 'q-2',
+          numero: 2,
+          titulo: 'Questão sem gabarito cadastrado.',
+          x: 700,
+          y: 350
+        }
+      ]
+    }
+  };
+
+  // 1. Microscópio: gabarito recolhido por padrão, expande/recolhe com escape HTML e sem botão na Q2
+  const micro = await openAtlasPage(t, {
+    urlPath: '/microscopio.html?id=FFGk5d9kOAct5HIDdjQ7',
+    initialModulos: {
+      osseo: { id: 'osseo', title: 'Tecido Ósseo', disciplina: 'histologia' }
+    },
+    initialLaminas: [slideComGabarito]
+  });
+
+  await micro.page.waitForFunction(() => {
+    const btn = document.getElementById('btnTabQuestoes');
+    const sk = document.getElementById('osdSkeleton');
+    return Boolean(btn) && (!sk || sk.style.display === 'none' || sk.style.pointerEvents === 'none');
+  });
+  await micro.page.click('#btnTabQuestoes');
+  await micro.page.waitForSelector('#card-questao-q-1');
+
+  const toggleQ1 = micro.page.locator('[data-questao-gabarito-toggle="q-1"]');
+  const boxQ1 = micro.page.locator('#gabarito-box-q-1');
+  assert.equal(await toggleQ1.count(), 1);
+  assert.equal(await micro.page.locator('[data-questao-gabarito-toggle="q-2"]').count(), 0);
+  assert.equal(await toggleQ1.getAttribute('aria-expanded'), 'false');
+  assert.match(await toggleQ1.innerText(), /Ver gabarito/);
+  assert.equal(await boxQ1.evaluate(el => el.classList.contains('hidden')), true);
+
+  await toggleQ1.click();
+  assert.equal(await toggleQ1.getAttribute('aria-expanded'), 'true');
+  assert.match(await toggleQ1.innerText(), /Ocultar gabarito/);
+  assert.equal(await boxQ1.evaluate(el => el.classList.contains('hidden')), false);
+  const gabaritoText = await boxQ1.innerText();
+  assert.match(gabaritoText, /Ósteon \(sistema de Havers\)/);
+  assert.match(gabaritoText, /<script>alert\(1\)<\/script>/);
+  assert.equal(await boxQ1.locator('script').count(), 0);
+
+  await toggleQ1.click();
+  assert.equal(await toggleQ1.getAttribute('aria-expanded'), 'false');
+  assert.match(await toggleQ1.innerText(), /Ver gabarito/);
+  assert.equal(await boxQ1.evaluate(el => el.classList.contains('hidden')), true);
+  assert.equal(micro.pageErrors.length, 0);
+
+  // 2. CMS: editar lâmina carrega gabarito, atualiza e persiste em questoes[0].gabarito
+  const cms = await openAtlasPage(t, {
+    urlPath: '/index.html?frente=admin',
+    initialModulos: {
+      osseo: { id: 'osseo', title: 'Tecido Ósseo', disciplina: 'histologia' }
+    },
+    initialLaminas: [slideComGabarito]
+  });
+
+  await cms.page.waitForFunction(() => Boolean(window.App?.editarLaminaCms && window.App?.alternarTopicoCms));
+  await cms.page.click('#btnTopicoAcervo');
+  await cms.page.waitForFunction(() => (document.getElementById('tabelaAcervoCms')?.innerText || '').includes('Osso Maduro (10x)'));
+  await cms.page.evaluate(() => window.App.editarLaminaCms('FFGk5d9kOAct5HIDdjQ7'));
+  await cms.page.waitForSelector('#dashQuestaoGabarito_q-1');
+
+  const valorInicial = await cms.page.locator('#dashQuestaoGabarito_q-1').inputValue();
+  assert.match(valorInicial, /Ósteon \(sistema de Havers\)/);
+
+  await cms.page.fill('#dashQuestaoGabarito_q-1', '  Ósteon: lamelas concêntricas ao redor do canal de Havers.  ');
+  await cms.page.evaluate(() => window.App.publicarLaminaCms());
+  await cms.page.waitForFunction(() => Boolean(window.__lastSavedSlide));
+
+  const alerts = await cms.page.evaluate(() => window.__alerts);
+  assert.deepEqual(alerts, []);
+  const saved = await cms.page.evaluate(() => window.__lastSavedSlide);
+  assert.equal(saved.id, 'FFGk5d9kOAct5HIDdjQ7');
+  assert.equal(saved.data.questoes[0].gabarito, 'Ósteon: lamelas concêntricas ao redor do canal de Havers.');
+  assert.equal(saved.data.questoes[1].gabarito, '');
+  assert.equal(cms.pageErrors.length, 0);
 });
