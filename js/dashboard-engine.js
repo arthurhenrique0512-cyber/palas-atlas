@@ -728,20 +728,24 @@ export async function editarLaminaCms(id) {
   });
 
   editorQuestoes = (lamina.questoes || []).map((q, i) => {
+    const qX = q.x !== null && q.x !== undefined && q.x !== "" ? Number(q.x) : NaN;
+    const qY = q.y !== null && q.y !== undefined && q.y !== "" ? Number(q.y) : NaN;
+    const temCoord = Number.isFinite(qX) && Number.isFinite(qY);
     const qClone = {
       ...q,
       id: q.id || `q_${Date.now()}_${i}`,
       numero: q.numero || (i + 1),
       titulo: q.titulo || q.enunciado || "",
       gabarito: q.gabarito || q.resposta || q.respostaEsperada || "",
-      x: Number(q.x) || 0,
-      y: Number(q.y) || 0
+      x: temCoord ? qX : null,
+      y: temCoord ? qY : null
     };
     return qClone;
   });
 
   modoCriacaoQuestao = false;
   atualizarEstadoBotaoModoQuestao();
+  alternarImportacaoQuestoesCms(false);
   atualizarInterfaceListaPinos();
   atualizarDropdownPinosVinculacao();
   atualizarInterfaceListaQuestoes();
@@ -816,6 +820,7 @@ export function resetarFormularioDashboard() {
   editorQuestoes = [];
   modoCriacaoQuestao = false;
   atualizarEstadoBotaoModoQuestao();
+  alternarImportacaoQuestoesCms(false);
   atualizarInterfaceListaPinos();
   atualizarDropdownPinosVinculacao();
   atualizarInterfaceListaQuestoes();
@@ -1547,8 +1552,8 @@ export async function publicarLaminaCms() {
     numero: q.numero,
     titulo: (q.titulo || "").trim(),
     gabarito: (q.gabarito || "").trim(),
-    x: q.x,
-    y: q.y
+    x: Number.isFinite(q.x) ? q.x : null,
+    y: Number.isFinite(q.y) ? q.y : null
   }));
   // Coleta maxMagnification individual da lâmina
   const maxMagEl = document.getElementById("dashMaxMagnification");
@@ -1668,6 +1673,8 @@ function renderizarQuestaoNoCanvas(q) {
     if (elemExistente.parentNode) elemExistente.parentNode.removeChild(elemExistente);
   }
 
+  if (!Number.isFinite(q.x) || !Number.isFinite(q.y)) return;
+
   const qElem = document.createElement("div");
   qElem.id = `editor-qpin-${q.id}`;
   qElem.className = "editor-qpin group relative flex items-center justify-center cursor-pointer z-40 transition-transform duration-200 hover:scale-125 select-none";
@@ -1718,7 +1725,7 @@ export function focarQuestaoNoEditor(id) {
   const q = editorQuestoes.find((item) => item.id === id);
   if (!q) return;
 
-  if (viewerInstance && viewerInstance.viewport) {
+  if (viewerInstance && viewerInstance.viewport && Number.isFinite(q.x) && Number.isFinite(q.y)) {
     const point = viewerInstance.viewport.imageToViewportCoordinates(new window.OpenSeadragon.Point(q.x, q.y));
     viewerInstance.viewport.panTo(point);
     destacarQuestaoTemporariamente(q.id);
@@ -1758,6 +1765,193 @@ export function atualizarGabaritoQuestaoCms(id, value) {
   const q = editorQuestoes.find((item) => item.id === id);
   if (!q) return;
   q.gabarito = value || "";
+}
+
+function normalizarTextoPino(valor) {
+  return String(valor || "")
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .trim()
+    .toLowerCase()
+    .replace(/\s+/g, " ");
+}
+
+function resolverCoordenadasPorPino(pinRef) {
+  const refRaw = String(pinRef || "").trim();
+  if (!refRaw || !Array.isArray(editorPins) || editorPins.length === 0) return null;
+
+  const refLower = refRaw.toLowerCase();
+  const refNorm = normalizarTextoPino(refRaw);
+
+  const pin =
+    editorPins.find((p) => String(p.id || "").trim() === refRaw) ||
+    editorPins.find((p) => String(p.rotulo || "").trim().toLowerCase() === refLower) ||
+    editorPins.find((p) => normalizarTextoPino(p.rotulo) === refNorm) ||
+    editorPins.find((p) => refNorm && normalizarTextoPino(p.rotulo).includes(refNorm));
+
+  if (!pin) return null;
+
+  const round2 = (n) => Math.round(n * 100) / 100;
+  if (pin.type === "arrow") {
+    const endX = Number(pin.endX != null ? pin.endX : pin.end_x);
+    const endY = Number(pin.endY != null ? pin.endY : pin.end_y);
+    if (Number.isFinite(endX) && Number.isFinite(endY)) {
+      return { x: round2(endX), y: round2(endY), matched: true };
+    }
+  }
+
+  const pX = Number(pin.x);
+  const pY = Number(pin.y);
+  if (Number.isFinite(pX) && Number.isFinite(pY)) {
+    return { x: round2(pX), y: round2(pY), matched: true };
+  }
+  return null;
+}
+
+export function alternarImportacaoQuestoesCms(forceOpen) {
+  const box = document.getElementById("dashImportarQuestoesBox");
+  const ta = document.getElementById("dashImportarQuestoesJson");
+  const errEl = document.getElementById("dashImportarQuestoesErro");
+  if (!box) return;
+
+  const deveAbrir = typeof forceOpen === "boolean" ? forceOpen : box.classList.contains("hidden");
+  box.classList.toggle("hidden", !deveAbrir);
+  if (errEl) {
+    errEl.textContent = "";
+    errEl.classList.add("hidden");
+  }
+  if (!deveAbrir && forceOpen === false && ta) {
+    ta.value = "";
+  } else if (deveAbrir && ta) {
+    ta.focus();
+  }
+}
+
+export function importarQuestoesJsonCms() {
+  const ta = document.getElementById("dashImportarQuestoesJson");
+  const errEl = document.getElementById("dashImportarQuestoesErro");
+  const chkSub = document.getElementById("dashImportarSubstituirQuestoes");
+  const mostrarErro = (msg) => {
+    if (errEl) {
+      errEl.textContent = msg;
+      errEl.classList.remove("hidden");
+    }
+    exibirToastDiscreto(msg, "rose");
+  };
+
+  if (!ta) return;
+  let raw = (ta.value || "").trim();
+  raw = raw.replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/i, "").trim();
+
+  if (!raw) {
+    mostrarErro("Cole o JSON das questões antes de importar.");
+    return;
+  }
+
+  let parsed;
+  try {
+    parsed = JSON.parse(raw);
+  } catch (e) {
+    mostrarErro("JSON inválido. Verifique vírgulas, aspas e colchetes.");
+    return;
+  }
+
+  const lista = Array.isArray(parsed) ? parsed : (parsed && Array.isArray(parsed.questoes) ? parsed.questoes : null);
+  if (!lista || lista.length === 0) {
+    mostrarErro("Informe um array JSON com pelo menos 1 questão.");
+    return;
+  }
+
+  const novas = [];
+  const naoEncontrados = [];
+  const baseTs = Date.now();
+
+  lista.forEach((item, idx) => {
+    if (!item || typeof item !== "object") return;
+    const titulo = String(item.pergunta ?? item.titulo ?? item.enunciado ?? "").trim();
+    if (!titulo) return;
+    const gabarito = String(item.gabarito ?? item.resposta ?? item.respostaEsperada ?? "").trim();
+
+    let x = null;
+    let y = null;
+    const rawX = item.x !== null && item.x !== undefined && item.x !== "" ? Number(item.x) : NaN;
+    const rawY = item.y !== null && item.y !== undefined && item.y !== "" ? Number(item.y) : NaN;
+    if (Number.isFinite(rawX) && Number.isFinite(rawY)) {
+      x = Math.round(rawX * 100) / 100;
+      y = Math.round(rawY * 100) / 100;
+    } else {
+      const pinRef = item.pino ?? item.pin ?? item.pinId ?? item.pinRotulo ?? "";
+      if (String(pinRef).trim()) {
+        const resolved = resolverCoordenadasPorPino(pinRef);
+        if (resolved && resolved.matched) {
+          x = resolved.x;
+          y = resolved.y;
+        } else {
+          naoEncontrados.push(String(pinRef).trim());
+        }
+      }
+    }
+
+    novas.push({
+      id: `q_${baseTs}_${idx}`,
+      numero: idx + 1,
+      titulo,
+      gabarito,
+      x,
+      y
+    });
+  });
+
+  if (novas.length === 0) {
+    mostrarErro("Nenhuma questão válida encontrada (cada item precisa de 'pergunta' ou 'titulo').");
+    return;
+  }
+
+  if (chkSub && chkSub.checked) {
+    editorQuestoes.forEach((item) => {
+      const qElem = document.getElementById(`editor-qpin-${item.id}`);
+      if (qElem) {
+        if (qElem._osdTracker) {
+          try { qElem._osdTracker.destroy(); } catch (e) {}
+          _editorTrackers = _editorTrackers.filter((t) => t !== qElem._osdTracker);
+          qElem._osdTracker = null;
+        }
+        if (viewerInstance) {
+          try { viewerInstance.removeOverlay(qElem); } catch (e) {}
+        }
+        if (qElem.parentNode) qElem.parentNode.removeChild(qElem);
+      }
+    });
+    editorQuestoes = [];
+  }
+
+  const imgUrlAtual = normalizeImagePath((document.getElementById("dashImgUrl") || { value: "" }).value);
+  if (imgUrlAtual) {
+    imagemDasMarcacoes = imgUrlAtual;
+  }
+
+  editorQuestoes = editorQuestoes.concat(novas);
+  editorQuestoes.forEach((item, idx) => {
+    item.numero = idx + 1;
+  });
+
+  if (viewerInstance && viewerInstance.viewport) {
+    editorQuestoes.forEach((item) => renderizarQuestaoNoCanvas(item));
+  }
+  atualizarInterfaceListaQuestoes();
+  alternarImportacaoQuestoesCms(false);
+
+  if (naoEncontrados.length > 0) {
+    exibirToastDiscreto(
+      `${novas.length} questões importadas (sem pino correspondente para: ${naoEncontrados.join(", ")}). Clique em 'Salvar Alteracoes'.`,
+      "amber"
+    );
+  } else {
+    exibirToastDiscreto(
+      `${novas.length} ${novas.length === 1 ? "questão importada" : "questões importadas"}. Clique em 'Salvar Alteracoes' para publicar.`,
+      "emerald"
+    );
+  }
 }
 
 export function excluirQuestaoCms(id) {
@@ -1842,6 +2036,7 @@ function atualizarInterfaceListaQuestoes() {
   editorQuestoes.forEach((q) => {
     const qIdSafe = escaparHTML(String(q.id || ""));
     const numSafe = escaparHTML(String(q.numero || ""));
+    const temCoord = Number.isFinite(q.x) && Number.isFinite(q.y);
     html += `
       <div id="card-questao-${qIdSafe}" class="p-3.5 bg-slate-50 border border-slate-200/80 rounded-xl hover:bg-white transition-all space-y-2.5 group">
         <div class="flex items-center justify-between">
@@ -1852,14 +2047,16 @@ function atualizarInterfaceListaQuestoes() {
             <span class="text-[10px] text-slate-500 font-mono uppercase tracking-wider">Simulado de Bancada</span>
           </div>
           <div class="flex items-center gap-1.5 shrink-0">
-            <button 
-              type="button" 
-              data-q-action="focus"
-              data-q-id="${qIdSafe}"
-              class="px-2 py-1 rounded bg-white hover:bg-teal-50 text-slate-700 hover:text-teal-800 border border-slate-200 text-[10px] font-mono uppercase tracking-wider transition-colors cursor-pointer"
-              title="Focar este ponto no canvas">
-              Focar
-            </button>
+            ${temCoord ? `
+              <button 
+                type="button" 
+                data-q-action="focus"
+                data-q-id="${qIdSafe}"
+                class="px-2 py-1 rounded bg-white hover:bg-teal-50 text-slate-700 hover:text-teal-800 border border-slate-200 text-[10px] font-mono uppercase tracking-wider transition-colors cursor-pointer"
+                title="Focar este ponto no canvas">
+                Focar
+              </button>
+            ` : ''}
             <button 
               type="button" 
               data-q-action="delete"
@@ -1892,8 +2089,8 @@ function atualizarInterfaceListaQuestoes() {
         </div>
 
         <div class="flex items-center justify-between text-[10px] font-mono text-slate-500 pt-0.5 border-t border-slate-200/70">
-          <span>Coordenadas:</span>
-          <span class="text-slate-600 font-mono">X: ${Math.round(q.x)} &bull; Y: ${Math.round(q.y)}</span>
+          <span>Localização:</span>
+          <span class="text-slate-600 font-mono">${temCoord ? `X: ${Math.round(q.x)} &bull; Y: ${Math.round(q.y)}` : 'Geral (lâmina inteira)'}</span>
         </div>
       </div>
     `;
@@ -2586,7 +2783,7 @@ Object.assign(window.App, {
   atualizarTopicosCms, carregarImagemNoEditor, adicionarPinoEditor,
   editarRotuloPinoCms, excluirPinoCms, vincularTextoAoPino,
   inicializarEventosPreviewInterativo, osdEditorAction, publicarLaminaCms,
-  ativarModoNovaQuestao, atualizarTituloQuestaoCms, atualizarGabaritoQuestaoCms, excluirQuestaoCms, focarQuestaoNoEditor,
+  ativarModoNovaQuestao, atualizarTituloQuestaoCms, atualizarGabaritoQuestaoCms, alternarImportacaoQuestoesCms, importarQuestoesJsonCms, excluirQuestaoCms, focarQuestaoNoEditor,
   focarPinoEditor,
   atualizarCardAnaliseOpticaCms,
   carregarListaDeAssets, onAssetSelecionado, alternarModoCaminhoManual,

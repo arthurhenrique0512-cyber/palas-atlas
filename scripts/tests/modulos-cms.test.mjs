@@ -712,3 +712,104 @@ test('gabarito expansível no Microscópio e edição/persistência de gabarito 
   assert.equal(saved.data.questoes[1].gabarito, '');
   assert.equal(cms.pageErrors.length, 0);
 });
+
+test('CMS importa questões em lote via JSON vinculando pinos (círculo e seta) e suporta questões gerais sem coordenada', async t => {
+  const slideComPinos = {
+    id: 'FFGk5d9kOAct5HIDdjQ7',
+    data: {
+      status: 'ativa',
+      nome: 'Osso Maduro (10x)',
+      disciplina: 'histologia',
+      topico: 'osseo',
+      coloracao: 'Desgaste',
+      maxMagnification: 10,
+      objetivaCaptura: 10,
+      mpp: 0.624,
+      fotoLargura: 640,
+      fotoAltura: 480,
+      revisaoEditorial: 5,
+      imagemUrl: 'assets/histologia/osso_maduro_desgaste_ct_2.0.dzi',
+      descricaoHTML: '<p>Corte transversal.</p>',
+      pinos: [
+        { id: 'pin-osteon', type: 'circle', rotulo: 'Ósteon 1', x: 1566.65, y: 2512.13, radius: 150 },
+        { id: 'pin-volk', type: 'arrow', rotulo: 'Canal de Volkmann 1', x: 1191.1, y: 1058.58, endX: 1209.1, endY: 1170.58 }
+      ],
+      questoes: [
+        { id: 'q-antiga', numero: 1, titulo: 'Antiga para substituir', gabarito: 'Velho', x: 100, y: 100 }
+      ]
+    }
+  };
+
+  const cms = await openAtlasPage(t, {
+    urlPath: '/index.html?frente=admin',
+    initialModulos: {
+      osseo: { id: 'osseo', title: 'Tecido Ósseo', disciplina: 'histologia' }
+    },
+    initialLaminas: [slideComPinos]
+  });
+
+  await cms.page.waitForFunction(() => Boolean(window.App?.editarLaminaCms && window.App?.alternarTopicoCms));
+  await cms.page.click('#btnTopicoAcervo');
+  await cms.page.waitForFunction(() => (document.getElementById('tabelaAcervoCms')?.innerText || '').includes('Osso Maduro (10x)'));
+  await cms.page.evaluate(() => window.App.editarLaminaCms('FFGk5d9kOAct5HIDdjQ7'));
+  await cms.page.waitForSelector('#btnToggleImportarQuestoes');
+
+  await cms.page.click('#btnToggleImportarQuestoes');
+  assert.equal(await cms.page.locator('#dashImportarQuestoesBox').evaluate(el => el.classList.contains('hidden')), false);
+
+  const payloadJson = [
+    '```json',
+    JSON.stringify([
+      { pergunta: 'Qual método de preparo foi usado?', gabarito: 'Método de desgaste.' },
+      { pino: 'osteon 1', pergunta: 'Identifique a unidade circular.', gabarito: 'Ósteon (sistema de Havers).' },
+      { pino: 'Canal de Volkmann 1', pergunta: 'Identifique o canal transversal.', gabarito: 'Canal de Volkmann.' }
+    ], null, 2),
+    '```'
+  ].join('\n');
+
+  await cms.page.fill('#dashImportarQuestoesJson', payloadJson);
+  await cms.page.check('#dashImportarSubstituirQuestoes');
+  await cms.page.click('#btnConfirmarImportarQuestoes');
+
+  await cms.page.waitForFunction(() => document.querySelectorAll('#dashListaQuestoes [data-q-input-id]').length === 3);
+  assert.equal(await cms.page.locator('#dashImportarQuestoesBox').evaluate(el => el.classList.contains('hidden')), true);
+  assert.match(await cms.page.locator('#dashListaQuestoes').innerText(), /Geral \(lâmina inteira\)/);
+
+  await cms.page.evaluate(() => window.App.publicarLaminaCms());
+  await cms.page.waitForFunction(() => Boolean(window.__lastSavedSlide));
+
+  const saved = await cms.page.evaluate(() => window.__lastSavedSlide);
+  assert.equal(saved.data.questoes.length, 3);
+  assert.equal(saved.data.questoes[0].x, null);
+  assert.equal(saved.data.questoes[0].y, null);
+  assert.equal(saved.data.questoes[1].x, 1566.65);
+  assert.equal(saved.data.questoes[1].y, 2512.13);
+  assert.equal(saved.data.questoes[2].x, 1209.1);
+  assert.equal(saved.data.questoes[2].y, 1170.58);
+  assert.equal(cms.pageErrors.length, 0);
+
+  // Verifica no Microscópio que a questão geral não exibe botão "Focar", mas exibe o gabarito expansível
+  const micro = await openAtlasPage(t, {
+    urlPath: '/microscopio.html?id=FFGk5d9kOAct5HIDdjQ7',
+    initialModulos: {
+      osseo: { id: 'osseo', title: 'Tecido Ósseo', disciplina: 'histologia' }
+    },
+    initialLaminas: [{ id: saved.id, data: saved.data }]
+  });
+
+  await micro.page.waitForFunction(() => {
+    const btn = document.getElementById('btnTabQuestoes');
+    const sk = document.getElementById('osdSkeleton');
+    return Boolean(btn) && (!sk || sk.style.display === 'none' || sk.style.pointerEvents === 'none');
+  });
+  await micro.page.click('#btnTabQuestoes');
+  await micro.page.waitForSelector('.card-questao');
+
+  const cards = micro.page.locator('.card-questao');
+  assert.equal(await cards.count(), 3);
+  assert.doesNotMatch(await cards.nth(0).locator('[data-questao-focus-id]').innerText(), /Focar/i);
+  assert.match(await cards.nth(1).locator('[data-questao-focus-id]').innerText(), /Focar/i);
+  await cards.nth(0).locator('[data-questao-gabarito-toggle]').click();
+  assert.match(await cards.nth(0).locator('[data-questao-gabarito-box]').innerText(), /Método de desgaste\./);
+  assert.equal(micro.pageErrors.length, 0);
+});

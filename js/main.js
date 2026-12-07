@@ -131,7 +131,7 @@ function carregarDashboardEngine() {
     console.warn("[Palas Atlas] OpenSeadragon indisponível:", err);
   });
   if (!_dashboardEnginePromise) {
-    _dashboardEnginePromise = import("./dashboard-engine.js?v=20261207v4");
+    _dashboardEnginePromise = import("./dashboard-engine.js?v=20261207v5");
   }
   return _dashboardEnginePromise;
 }
