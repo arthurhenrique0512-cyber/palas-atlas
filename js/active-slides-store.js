@@ -11,7 +11,7 @@
  */
 import { captureImagePath, normalizeImagePath, arquivoDaPrevia, imagemDoDocumento } from "./slide-capture.js?v=20261207";
 import { db } from "./firebase-config.js";
-import { subscribeModules, getModuleById } from "./modules-store.js?v=20261207v2";
+import { subscribeModules, getModuleById } from "./modules-store.js?v=20261207v3";
 
 const KNOWN_SLIDE_HINTS = {
   '96ZYqoM2SV8p4fB2QgeM': {

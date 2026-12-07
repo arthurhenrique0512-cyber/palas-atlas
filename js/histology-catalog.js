@@ -9,19 +9,20 @@
  * Zero Emojis | Zero Truncamento | Clinical Precision UI
  */
 import { db } from "./firebase-config.js";
-import { catalogData } from "./catalog-data.js?v=20261207v2";
+import { catalogData } from "./catalog-data.js?v=20261207v3";
 import { subscribe, setFrenteAtiva } from "./state.js";
 import { escaparHTML } from "./sanitizer.js";
-import { subscribeActiveSlides, getActiveSlides, isGenericStain, derivePreviewImage } from "./active-slides-store.js?v=20261207v2";
+import { subscribeActiveSlides, getActiveSlides, isGenericStain, derivePreviewImage } from "./active-slides-store.js?v=20261207v3";
 import {
   subscribeModules,
+  isModulesLoaded,
   getModulesByDiscipline,
   getModuleById,
   getModuleShortTitle,
   fetchModuleById,
   getDisciplineLabel,
   getDisciplineDefaultBibliography
-} from "./modules-store.js?v=20261207v2";
+} from "./modules-store.js?v=20261207v3";
 
 let disciplinaAtual = "histologia";
 let _topicoAbertoId = null;
@@ -381,6 +382,33 @@ function gerarCardResumoMorfologico(topicoItem, moduloItem) {
   `;
 }
 
+function gerarSkeletonResumoMorfologico() {
+  return `
+    <div data-summary-skeleton="true" class="palas-console-panel bg-white border border-slate-200/90 rounded-2xl p-4 sm:p-6 shadow-[0_4px_20px_rgb(15,23,42,0.03)] mb-6 sm:mb-8" aria-label="Carregando resumo morfológico">
+      <div class="flex items-center gap-2 pb-3 mb-4 border-b border-slate-100">
+        <span class="w-1.5 h-4 rounded-full bg-teal-700"></span>
+        <h2 class="text-xs font-semibold uppercase tracking-wider text-slate-500">Resumo Morfológico</h2>
+      </div>
+      <div class="space-y-3.5 animate-pulse">
+        <div class="space-y-1.5">
+          <div class="h-3.5 w-32 rounded bg-slate-200/80"></div>
+          <div class="h-3 w-full rounded bg-slate-100"></div>
+          <div class="h-3 w-11/12 rounded bg-slate-100"></div>
+        </div>
+        <div class="space-y-1.5">
+          <div class="h-3.5 w-40 rounded bg-slate-200/80"></div>
+          <div class="h-3 w-full rounded bg-slate-100"></div>
+          <div class="h-3 w-5/6 rounded bg-slate-100"></div>
+        </div>
+        <div class="space-y-1.5">
+          <div class="h-3.5 w-28 rounded bg-slate-200/80"></div>
+          <div class="h-3 w-10/12 rounded bg-slate-100"></div>
+        </div>
+      </div>
+    </div>
+  `;
+}
+
 function atualizarVisoesDinamicasModulos() {
   renderizarModulosHome();
 
@@ -399,6 +427,7 @@ function atualizarVisoesDinamicasModulos() {
 
     const discKey = catalogData[_disciplinaAberta] ? _disciplinaAberta : "histologia";
     const moduloDinamico = obterModuloDisciplinaDinamico(discKey);
+    const modulosConfirmados = isModulesLoaded();
 
     const lateralSlot = document.getElementById("histoLateralSlot");
     if (lateralSlot) {
@@ -410,10 +439,12 @@ function atualizarVisoesDinamicasModulos() {
       mobileSlot.innerHTML = gerarBarraTopicosMobileInterno(moduloDinamico, topicoMod.id, discKey);
     }
 
-    const h1 = document.getElementById("tituloTopicoH1");
-    if (h1) h1.textContent = topicoMod.title;
-    const bcTopico = document.getElementById("breadcrumbTopico");
-    if (bcTopico) bcTopico.textContent = topicoMod.title;
+    if (modulosConfirmados || topicoMod.fromFirestore) {
+      const h1 = document.getElementById("tituloTopicoH1");
+      if (h1) h1.textContent = topicoMod.title;
+      const bcTopico = document.getElementById("breadcrumbTopico");
+      if (bcTopico) bcTopico.textContent = topicoMod.title;
+    }
     const bcDisc = document.getElementById("breadcrumbDisciplina");
     if (bcDisc) bcDisc.textContent = topicoMod.category || moduloDinamico.tituloDisciplina;
 
@@ -430,23 +461,27 @@ function atualizarVisoesDinamicasModulos() {
 
     const cardContainer = document.getElementById("cardResumoMorfologicoContainer");
     if (cardContainer) {
-      const topicoAtualizado = {
-        ...topicoMod,
-        titulo: topicoMod.title,
-        pontosChave: Array.isArray(topicoMod.summaryPoints)
-          ? topicoMod.summaryPoints.map((p) => ({
-              label: p.label || "Critério",
-              desc: p.text || p.desc || ""
-            }))
-          : null
-      };
-      const moduloAtualizado = {
-        ...moduloDinamico,
-        bibliografia: topicoMod.bibliographicReference || moduloDinamico.bibliografia,
-        bibliographicReference: topicoMod.bibliographicReference || moduloDinamico.bibliografia,
-        tituloDisciplina: topicoMod.category || moduloDinamico.tituloDisciplina
-      };
-      cardContainer.innerHTML = gerarCardResumoMorfologico(topicoAtualizado, moduloAtualizado);
+      if (modulosConfirmados) {
+        const topicoAtualizado = {
+          ...topicoMod,
+          titulo: topicoMod.title,
+          pontosChave: Array.isArray(topicoMod.summaryPoints)
+            ? topicoMod.summaryPoints.map((p) => ({
+                label: p.label || "Critério",
+                desc: p.text || p.desc || ""
+              }))
+            : null
+        };
+        const moduloAtualizado = {
+          ...moduloDinamico,
+          bibliografia: topicoMod.bibliographicReference || moduloDinamico.bibliografia,
+          bibliographicReference: topicoMod.bibliographicReference || moduloDinamico.bibliografia,
+          tituloDisciplina: topicoMod.category || moduloDinamico.tituloDisciplina
+        };
+        cardContainer.innerHTML = gerarCardResumoMorfologico(topicoAtualizado, moduloAtualizado);
+      } else {
+        cardContainer.innerHTML = gerarSkeletonResumoMorfologico();
+      }
     }
 
     atualizarBadgesContagemCatalogo();
@@ -732,6 +767,15 @@ export async function abrirTopico(idTopico, disciplina, skipHistory = false) {
     bibliographicReference: topicoMod.bibliographicReference || modulo.bibliografia,
     tituloDisciplina: topicoMod.category || modulo.tituloDisciplina
   };
+  const modulosConfirmados = isModulesLoaded();
+  const tituloConfirmado = modulosConfirmados || Boolean(topicoMod.fromFirestore);
+  const tituloRender = tituloConfirmado
+    ? escaparHTML(topico.titulo)
+    : `<span data-title-skeleton="true" class="inline-block h-7 w-56 rounded-lg bg-slate-200/80 animate-pulse align-middle"></span>`;
+  const breadcrumbTopicoRender = tituloConfirmado ? escaparHTML(topico.titulo) : "Carregando...";
+  const resumoRender = modulosConfirmados
+    ? gerarCardResumoMorfologico(topico, moduloComRef)
+    : gerarSkeletonResumoMorfologico();
 
   // Renderização 2 Colunas Limpas (Índice + Conteúdo) alinhada ao max-w-7xl
   c2.innerHTML = `
@@ -751,15 +795,15 @@ export async function abrirTopico(idTopico, disciplina, skipHistory = false) {
           <span class="text-slate-300 select-none">&rsaquo;</span>
           <a href="#" onclick="window.App.voltarParaDisciplinaHome('${escaparHTML(discKey)}'); return false;" id="breadcrumbDisciplina" class="text-slate-500 hover:text-slate-900 transition-colors no-underline">${escaparHTML(moduloComRef.tituloDisciplina)}</a>
           <span class="text-slate-300 select-none">&rsaquo;</span>
-          <span id="breadcrumbTopico" class="text-slate-900 font-medium pointer-events-none">${escaparHTML(topico.titulo)}</span>
+          <span id="breadcrumbTopico" class="text-slate-900 font-medium pointer-events-none">${breadcrumbTopicoRender}</span>
         </nav>
 
         <!-- TÍTULO DO TÓPICO -->
-        <h1 id="tituloTopicoH1" class="text-2xl lg:text-3xl font-serif font-extrabold text-slate-950 tracking-[-0.02em] mb-4">${escaparHTML(topico.titulo)}</h1>
+        <h1 id="tituloTopicoH1" class="text-2xl lg:text-3xl font-serif font-extrabold text-slate-950 tracking-[-0.02em] mb-4">${tituloRender}</h1>
 
         <!-- CARD DE RESUMO MORFOLÓGICO DINÂMICO -->
         <div id="cardResumoMorfologicoContainer">
-          ${gerarCardResumoMorfologico(topico, moduloComRef)}
+          ${resumoRender}
         </div>
 
         <!-- SEÇÃO DE LÂMINAS DE MICROSCOPIA ASSOCIADAS -->

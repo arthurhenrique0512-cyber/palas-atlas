@@ -13,7 +13,7 @@ import {
   subscribeActiveSlides,
   getHourlySlideIndex,
   getMsUntilNextHour
-} from "./active-slides-store.js?v=20261207v2";
+} from "./active-slides-store.js?v=20261207v3";
 
 const MAX_POPULAR_VISIBLE = 5;
 const VITRINE_INTERVAL_MS = 8000;

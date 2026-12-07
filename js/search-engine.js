@@ -5,7 +5,7 @@ import {
   getActiveSlides,
   isActiveSlidesLoaded,
   normalizeActiveSlide
-} from "./active-slides-store.js?v=20261207v2";
+} from "./active-slides-store.js?v=20261207v3";
 
 let slidesCache = [];
 let isCacheLoaded = false;

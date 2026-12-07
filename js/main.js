@@ -3,14 +3,14 @@
  * Responsável por gerenciar a navegação, transições de tela e vinculação de estado.
  */
 import { setFrenteAtiva, subscribe, getState } from "./state.js";
-import { initGlobalSearch } from "./search-engine.js?v=20261207v2";
-import { initHomeShowcase } from "./home-showcase.js?v=20261207v2";
+import { initGlobalSearch } from "./search-engine.js?v=20261207v3";
+import { initHomeShowcase } from "./home-showcase.js?v=20261207v3";
 import {
   abrirTopico,
   abrirDisciplinaHome,
   encerrarListenersCatalogo,
   initModulesSync
-} from "./histology-catalog.js?v=20261207v2";
+} from "./histology-catalog.js?v=20261207v3";
 
 const _externalScriptPromises = new Map();
 function loadExternalScript(src, integrity = "", isReady = null, timeoutMs = 6000) {
@@ -131,7 +131,7 @@ function carregarDashboardEngine() {
     console.warn("[Palas Atlas] OpenSeadragon indisponível:", err);
   });
   if (!_dashboardEnginePromise) {
-    _dashboardEnginePromise = import("./dashboard-engine.js?v=20261207v2");
+    _dashboardEnginePromise = import("./dashboard-engine.js?v=20261207v3");
   }
   return _dashboardEnginePromise;
 }

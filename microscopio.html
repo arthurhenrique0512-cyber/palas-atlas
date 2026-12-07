@@ -25,8 +25,8 @@
   <link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
   <link rel="manifest" href="manifest.webmanifest">
 
-  <link rel="stylesheet" href="css/tailwind.min.css?v=20261207v2">
-  <link rel="stylesheet" href="css/styles.css?v=20261204v1">
+  <link rel="stylesheet" href="css/tailwind.min.css?v=20261207v3">
+  <link rel="stylesheet" href="css/styles.css?v=20261207v3">
 
   <script src="https://cdnjs.cloudflare.com/ajax/libs/openseadragon/4.1.0/openseadragon.min.js" integrity="sha384-4BsIv4BUV37POdA1NZ6UcVAsFk96MQXmFLog7pWs+JP+a8k2XjilfManEVdWDxTe" crossorigin="anonymous"></script>
   <script src="https://cdn.jsdelivr.net/gh/usnistgov/OpenSeadragonScalebar@e30716c06939e1dbccaeba7472ba1b98a1f047da/openseadragon-scalebar.js" integrity="sha384-YYQLpFEducqCJ56VBYs7OkD3YHPPdvGqv/90pylgbWFd5FNnYfgVBXlHTRP0h3Ru" crossorigin="anonymous"></script>
@@ -1072,31 +1072,9 @@
             <div class="pointer-events-none absolute inset-x-0 bottom-0 h-7 bg-gradient-to-t from-white via-white/80 to-transparent z-10" aria-hidden="true"></div>
           </div>
 
-          <!-- Rodapé Fixo do Painel: Navegação entre Lâminas + Reportar Erro -->
-          <div id="sidebarFooterNav" class="shrink-0 border-t border-slate-200/90 bg-slate-50/90 px-4 sm:px-5 py-3 space-y-2.5">
-            <div class="grid grid-cols-2 gap-2">
-              <button
-                id="btnLaminaAnterior"
-                type="button"
-                onclick="window.navegarLaminaAdjacente && window.navegarLaminaAdjacente(-1)"
-                class="group px-2.5 py-2 rounded-xl bg-white hover:bg-teal-50/60 border border-slate-200/90 hover:border-teal-300 text-left transition-all cursor-pointer min-w-0 shadow-2xs"
-              >
-                <span class="block text-[10px] palas-mono-tech uppercase tracking-wider text-slate-400 group-hover:text-teal-800">&larr; Anterior</span>
-                <span id="btnLaminaAnteriorNome" class="block text-xs font-semibold text-slate-800 truncate mt-0.5">—</span>
-              </button>
-
-              <button
-                id="btnLaminaProxima"
-                type="button"
-                onclick="window.navegarLaminaAdjacente && window.navegarLaminaAdjacente(1)"
-                class="group px-2.5 py-2 rounded-xl bg-white hover:bg-teal-50/60 border border-slate-200/90 hover:border-teal-300 text-right transition-all cursor-pointer min-w-0 shadow-2xs"
-              >
-                <span class="block text-[10px] palas-mono-tech uppercase tracking-wider text-slate-400 group-hover:text-teal-800">Próxima &rarr;</span>
-                <span id="btnLaminaProximaNome" class="block text-xs font-semibold text-slate-800 truncate mt-0.5">—</span>
-              </button>
-            </div>
-
-            <div class="flex items-center justify-between text-[11px] text-slate-500 pt-1.5 border-t border-slate-200/70">
+          <!-- Rodapé Fixo do Painel: Atalho Catálogo + Reportar Erro -->
+          <div id="sidebarFooterNav" class="shrink-0 border-t border-slate-200/90 bg-slate-50/90 px-4 sm:px-5 py-3">
+            <div class="flex items-center justify-between text-[11px] text-slate-500">
               <a href="index.html#secaoDisciplinas" class="hover:text-teal-800 transition-colors no-underline font-medium">Catálogo completo</a>
               <a
                 id="linkReportarErroLamina"
@@ -1234,6 +1212,6 @@
   </footer>
 
   <script type="module" src="js/slide-security.js?v=20261203"></script>
-  <script type="module" src="js/microscope-engine.js?v=20261207v2"></script>
+  <script type="module" src="js/microscope-engine.js?v=20261207v3"></script>
 </body>
 </html>

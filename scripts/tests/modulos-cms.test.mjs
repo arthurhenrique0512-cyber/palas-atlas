@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { chromium } from 'playwright';
 
-async function openAtlasPage(t, { urlPath = '/index.html', initialModulos = {}, initialLaminas = [] } = {}) {
+async function openAtlasPage(t, { urlPath = '/index.html', initialModulos = {}, initialLaminas = [], deferModulosSnapshot = false } = {}) {
   const browser = await chromium.launch();
   t.after(() => browser.close());
   const page = await browser.newPage();
@@ -53,7 +53,9 @@ async function openAtlasPage(t, { urlPath = '/index.html', initialModulos = {}, 
                 return {
                   onSnapshot(cb) {
                     modulosListeners.add(cb);
-                    setTimeout(() => cb(makeSnapshot(Array.from(modulosMap.entries()))), 10);
+                    if (!${JSON.stringify(Boolean(deferModulosSnapshot))}) {
+                      setTimeout(() => cb(makeSnapshot(Array.from(modulosMap.entries()))), 10);
+                    }
                     return () => modulosListeners.delete(cb);
                   },
                   doc(id) {
@@ -136,18 +138,36 @@ async function openAtlasPage(t, { urlPath = '/index.html', initialModulos = {}, 
               getContentSize: () => dimensions,
               getBounds: () => ({ getCenter: () => ({ x: 0.5, y: 0.5 }) })
             };
-            return {
+            const osd = {
               sourceUrl: options.tileSources,
               world: { getItemCount: () => 1, getItemAt: () => item, addHandler() {} },
               viewport: {
                 getHomeZoom: () => 1, getZoom: () => 1, imageToViewportZoom: () => 1,
-                getContainerSize: () => ({ x: 600, y: 400 }), zoomTo() {}, panTo() {}, applyConstraints() {}
+                viewportToImageZoom: () => 1,
+                getContainerSize: () => ({ x: 600, y: 400 }),
+                getCenter: () => ({ x: 0.5, y: 0.33 }),
+                imageToViewportCoordinates: (x, y) => ({ x: (typeof x === 'object' ? x.x : x) / 1200, y: (typeof x === 'object' ? x.y : y) / 1200 }),
+                zoomTo() {}, panTo() {}, applyConstraints() {}
               },
-              addHandler(name, fn) { handlers.set(name, fn); },
+              addHandler(name, fn) {
+                if (!handlers.has(name)) handlers.set(name, []);
+                handlers.get(name).push(fn);
+              },
+              addOverlay() {},
+              removeOverlay() {},
               clearOverlays() {},
+              forceRedraw() {},
               destroy() {}
             };
+            setTimeout(() => {
+              (handlers.get('open') || []).forEach(fn => { try { fn({}); } catch (e) {} });
+            }, 25);
+            return osd;
           };
+          window.OpenSeadragon.Point = function(x, y) { return { x, y }; };
+          window.OpenSeadragon.Rect = function(x, y, w, h) { return { x, y, width: w, height: h }; };
+          window.OpenSeadragon.Placement = { CENTER: 'CENTER' };
+          window.OpenSeadragon.MouseTracker = function() { return { destroy() {} }; };
         `
       });
     }
@@ -395,5 +415,119 @@ test('CMS permite criar novo capítulo, abre em todo o site e exclui capítulo p
     !document.querySelector('#cmsModuloSelect option[value="sistema-digestorio"]')
   );
   assert.equal(await page.locator('#dashSelectTopico option[value="sistema-digestorio"]').count(), 0);
+  assert.equal(pageErrors.length, 0);
+});
+
+test('abrir capítulo exibe skeleton até o snapshot do Firestore confirmar o texto atual sem piscar texto antigo', async t => {
+  const { page, pageErrors } = await openAtlasPage(t, {
+    urlPath: '/index.html?frente=histologia&topico=osseo',
+    deferModulosSnapshot: true,
+    initialModulos: {
+      osseo: {
+        id: 'osseo',
+        title: 'Tecido Ósseo',
+        disciplina: 'histologia',
+        category: 'Histologia',
+        bibliographicReference: 'Junqueira & Carneiro — Histologia Básica',
+        summaryPoints: [
+          { label: 'Definição', text: 'Resumo atual definitivo do Firestore.' }
+        ]
+      }
+    },
+    initialLaminas: sampleSlides
+  });
+
+  await page.waitForFunction(() => Boolean(document.querySelector('#cardResumoMorfologicoContainer [data-summary-skeleton="true"]')));
+  const pendingHtml = await page.locator('#cardResumoMorfologicoContainer').innerHTML();
+  assert.doesNotMatch(pendingHtml, /principal constituinte do esqueleto adulto/);
+
+  await page.evaluate(() => window.__emitMockModulos());
+  await page.waitForFunction(() =>
+    (document.getElementById('cardResumoMorfologicoContainer')?.innerText || '').includes('Resumo atual definitivo do Firestore.')
+  );
+  assert.equal(await page.locator('#cardResumoMorfologicoContainer [data-summary-skeleton="true"]').count(), 0);
+  assert.equal(await page.locator('#cardResumoMorfologicoContainer ul li span.rounded-full').count(), 0);
+  assert.equal(pageErrors.length, 0);
+});
+
+test('microscópio remove barra Anterior/Próxima, recolhe pontos de interesse em um botão e simplifica os itens', async t => {
+  const slidesWithPins = [
+    {
+      id: 'cw3XGCgUwN71XdlwkUe5',
+      data: {
+        status: 'ativa',
+        nome: 'Osso Maduro 40x',
+        disciplina: 'histologia',
+        topico: 'osseo',
+        coloracao: 'Desgaste',
+        maxMagnification: 40,
+        imagemUrl: 'assets/histologia/osso_maduro_desgaste_ct_3.0.dzi',
+        descricaoHTML: '<p>Descrição morfológica de teste.</p>',
+        pinos: [
+          { id: 'pin-1', rotulo: 'Ósteon 1', x: 300, y: 200 },
+          { id: 'pin-2', rotulo: 'Ósteon 2', x: 500, y: 300 },
+          { id: 'pin-3', rotulo: 'Canal de Havers 1', x: 700, y: 400 }
+        ]
+      }
+    },
+    {
+      id: 'a3oRvXvJpMKAtU2RE85q',
+      data: {
+        status: 'ativa',
+        nome: 'Pele Espessa',
+        disciplina: 'histologia',
+        topico: 'epitelial',
+        coloracao: 'H&E',
+        maxMagnification: 40,
+        imagemUrl: 'assets/histologia/lamina-real1.dzi',
+        pinos: []
+      }
+    }
+  ];
+
+  const { page, pageErrors } = await openAtlasPage(t, {
+    urlPath: '/microscopio.html?id=cw3XGCgUwN71XdlwkUe5',
+    initialModulos: {
+      osseo: { id: 'osseo', title: 'Tecido Ósseo', disciplina: 'histologia' }
+    },
+    initialLaminas: slidesWithPins
+  });
+
+  await page.waitForFunction(() => {
+    const btn = document.getElementById('btnTogglePontosInteresse');
+    const sk = document.getElementById('osdSkeleton');
+    return Boolean(btn) && (!sk || sk.style.display === 'none' || sk.style.pointerEvents === 'none');
+  });
+
+  // 1. Barra Anterior / Próxima removida do rodapé mantendo Catálogo completo e Reportar erro
+  assert.equal(await page.locator('#btnLaminaAnterior').count(), 0);
+  assert.equal(await page.locator('#btnLaminaProxima').count(), 0);
+  const footerText = await page.locator('#sidebarFooterNav').innerText();
+  assert.match(footerText, /Catálogo completo/);
+  assert.match(footerText, /Reportar erro/);
+
+  // 2. Pontos de interesse recolhidos inicialmente atrás de um único botão e sem cabeçalho/paginação antigos
+  assert.equal(await page.locator('#pinTourCounter').count(), 0);
+  assert.equal((await page.locator('#btnTogglePontosInteresse').innerText()).trim(), 'Exibir outros pontos de interesse');
+  assert.equal(await page.locator('#listaPontosInteresseContainer').evaluate(el => el.classList.contains('hidden')), true);
+
+  // 3. Expandir exibe botões minimalistas (apenas o rótulo, sem 01/bolinha/Focar)
+  await page.click('#btnTogglePontosInteresse');
+  assert.equal(await page.locator('#listaPontosInteresseContainer').evaluate(el => el.classList.contains('hidden')), false);
+  assert.equal((await page.locator('#btnTogglePontosInteresse').innerText()).trim(), 'Ocultar outros pontos de interesse');
+
+  const pinBtns = page.locator('#listaPontosInteresseContainer .pin-item-btn');
+  assert.equal(await pinBtns.count(), 3);
+  assert.equal(await page.locator('#listaPontosInteresseContainer .pin-index').count(), 0);
+  assert.equal(await page.locator('#listaPontosInteresseContainer .pin-indicator').count(), 0);
+  assert.equal(await page.locator('#listaPontosInteresseContainer .pin-action').count(), 0);
+  assert.equal((await pinBtns.first().innerText()).trim(), 'Ósteon 1');
+
+  // 4. Clicar no ponto ativa o destaque e clicar no toggle recolhe novamente
+  await pinBtns.first().click();
+  assert.equal(await pinBtns.first().evaluate(el => el.classList.contains('pin-active')), true);
+
+  await page.click('#btnTogglePontosInteresse');
+  assert.equal(await page.locator('#listaPontosInteresseContainer').evaluate(el => el.classList.contains('hidden')), true);
   assert.equal(pageErrors.length, 0);
 });

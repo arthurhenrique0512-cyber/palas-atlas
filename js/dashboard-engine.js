@@ -21,7 +21,7 @@ import { captureImagePath, normalizeImagePath, imagemParaVisor } from "./slide-c
 import { db } from "./firebase-config.js";
 import { getState, setFrenteAtiva } from "./state.js";
 import { sanitizarHTMLDescricao, removerConteudoPerigoso, escaparHTML } from "./sanitizer.js";
-import { invalidarCacheBusca } from "./search-engine.js?v=20261207v2";
+import { invalidarCacheBusca } from "./search-engine.js?v=20261207v3";
 import {
   DISCIPLINE_META,
   subscribeModules,
@@ -37,7 +37,7 @@ import {
   getNextOrderForDiscipline,
   upsertLocalModule,
   removeLocalModule
-} from "./modules-store.js?v=20261207v2";
+} from "./modules-store.js?v=20261207v3";
 
 const LAMINAS_ESSENCIAIS = [
   { id: "cw3XGCgUwN71XdlwkUe5", nome: "Osso Maduro v3.0 (40x HD Panorama)", tipo: "dzi", formato: "Deep Zoom Image (.dzi)", caminho: "assets/histologia/osso_maduro_desgaste_ct_3.0.dzi", largura: 6430, altura: 5630 },

@@ -7,7 +7,7 @@
  * resumo morfológico ou criação/exclusão de capítulo em tempo real para todo o site.
  */
 import { db } from "./firebase-config.js";
-import { catalogData } from "./catalog-data.js?v=20261207v2";
+import { catalogData } from "./catalog-data.js?v=20261207v3";
 
 export const DISCIPLINE_META = {
   histologia: {
@@ -225,12 +225,14 @@ const BASE_MODULES_MAP = new Map(BASE_MODULES.map((m) => [m.id.toLowerCase(), m]
 
 const CACHE_KEY = "palas_modules_v1";
 const CACHE_TTL_MS = 24 * 60 * 60 * 1000;
+const INITIAL_LOAD_TIMEOUT_MS = 2500;
 
 const _firestoreDocs = new Map();
 let _modules = [];
 let _isLoaded = false;
 let _lastError = null;
 let _unsubscribeSnapshot = null;
+let _initialLoadTimer = null;
 const _listeners = new Set();
 
 function stripAccents(str) {
@@ -475,8 +477,22 @@ function ensureModulesSubscription() {
       return;
     }
 
+    if (!_isLoaded && !_initialLoadTimer) {
+      _initialLoadTimer = setTimeout(() => {
+        _initialLoadTimer = null;
+        if (!_isLoaded) {
+          _isLoaded = true;
+          notifyListeners();
+        }
+      }, INITIAL_LOAD_TIMEOUT_MS);
+    }
+
     _unsubscribeSnapshot = col.onSnapshot(
       (snapshot) => {
+        if (_initialLoadTimer) {
+          clearTimeout(_initialLoadTimer);
+          _initialLoadTimer = null;
+        }
         _firestoreDocs.clear();
         const pushDoc = (doc) => {
           if (!doc) return;
@@ -502,6 +518,10 @@ function ensureModulesSubscription() {
         notifyListeners();
       },
       (err) => {
+        if (_initialLoadTimer) {
+          clearTimeout(_initialLoadTimer);
+          _initialLoadTimer = null;
+        }
         _lastError = err;
         _isLoaded = true;
         console.warn("[ModulesStore] Aviso no listener Firestore:", err);
@@ -509,10 +529,18 @@ function ensureModulesSubscription() {
       }
     );
   } catch (err) {
+    if (_initialLoadTimer) {
+      clearTimeout(_initialLoadTimer);
+      _initialLoadTimer = null;
+    }
     _lastError = err;
     _isLoaded = true;
     console.warn("[ModulesStore] Falha ao iniciar listener Firestore:", err);
   }
+}
+
+export function isModulesLoaded() {
+  return _isLoaded;
 }
 
 export function subscribeModules(listener) {
@@ -621,6 +649,10 @@ rebuildModules();
 
 if (typeof window !== "undefined") {
   window.addEventListener("pagehide", () => {
+    if (_initialLoadTimer) {
+      clearTimeout(_initialLoadTimer);
+      _initialLoadTimer = null;
+    }
     if (typeof _unsubscribeSnapshot === "function") {
       try {
         _unsubscribeSnapshot();
@@ -631,6 +663,7 @@ if (typeof window !== "undefined") {
 
   window.PalasModules = {
     subscribe: subscribeModules,
+    isLoaded: isModulesLoaded,
     getAll: getAllModules,
     getByDiscipline: getModulesByDiscipline,
     getById: getModuleById,

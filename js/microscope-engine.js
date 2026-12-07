@@ -28,11 +28,11 @@ import {
   derivePreviewImage,
   isGenericStain,
   TOPIC_LABELS
-} from "./active-slides-store.js?v=20261207v2";
+} from "./active-slides-store.js?v=20261207v3";
 import {
   subscribeModules,
   getModuleTitle
-} from "./modules-store.js?v=20261207v2";
+} from "./modules-store.js?v=20261207v3";
 import {
   emitirCertidaoOptica,
   calcularCampoDeVisaoUm,
@@ -99,6 +99,7 @@ let modoBancadaAtivo        = false;
 let stageToneAtual          = "neutral";
 let minimapRecolhido        = false;
 let _popoversRegistrados    = false;
+let pontosInteresseExpandidos = false;
 
 // Certidão Óptica: ampliação real comprovada da lâmina (ver js/optics-calibration.js)
 let certidaoOpticaAtual     = null;
@@ -871,6 +872,7 @@ async function carregarLaminaNoMicroscopio(laminaId) {
     return;
   }
 
+  pontosInteresseExpandidos = false;
   const myEpoch = ++_loadEpoch;
   const idBuscado = String(laminaId).trim();
 
@@ -1135,6 +1137,24 @@ function renderizarMetadadosDaLamina() {
 // Re-exporta sanitizadores para retrocompatibilidade
 export { sanitizarHTMLDescricao, formatarDescricaoMorfolgica };
 
+export function toggleListaPontosInteresse(forcar) {
+  const listEl = document.getElementById("listaPontosInteresseContainer");
+  const btnEl = document.getElementById("btnTogglePontosInteresse");
+  const txtEl = document.getElementById("txtTogglePontosInteresse");
+  const iconEl = document.getElementById("iconTogglePontosInteresse");
+  const proximo = typeof forcar === "boolean" ? forcar : !pontosInteresseExpandidos;
+  pontosInteresseExpandidos = proximo;
+
+  if (listEl) listEl.classList.toggle("hidden", !proximo);
+  if (btnEl) btnEl.setAttribute("aria-expanded", String(proximo));
+  if (txtEl) {
+    txtEl.textContent = proximo
+      ? "Ocultar outros pontos de interesse"
+      : "Exibir outros pontos de interesse";
+  }
+  if (iconEl) iconEl.classList.toggle("rotate-180", proximo);
+}
+
 function renderizarDescricaoETextos() {
   if (!laminaAtualData) return;
   const container = document.getElementById("slideDescriptionContainer");
@@ -1147,55 +1167,41 @@ function renderizarDescricaoETextos() {
   const html = formatarDescricaoMorfolgica(rawHtml);
   const textoHtml = html || `<p class="text-slate-500 italic text-sm font-sans">Nenhum texto descritivo cadastrado para esta lâmina.</p>`;
 
-  // Pontos de Interesse com Tour Guiado e numeração editorial
+  // Pontos de Interesse recolhidos por padrão em um único botão minimalista
   let secaoPinos = "";
   if (listaPinosAtual.length > 0) {
-    const totalPinos = listaPinosAtual.length;
+    const labelToggle = pontosInteresseExpandidos
+      ? "Ocultar outros pontos de interesse"
+      : "Exibir outros pontos de interesse";
     secaoPinos = `
-      <div class="mt-7 border-t border-slate-200/90 pt-5">
-        <div class="flex items-center justify-between gap-2 mb-3.5">
-          <h4 class="palas-mono-tech text-[10px] font-bold text-slate-500 uppercase tracking-[0.18em]">
-            Pontos de Interesse
-          </h4>
-          <div class="inline-flex items-center gap-1 rounded-lg bg-slate-100/90 border border-slate-200/80 p-0.5 select-none">
-            <button
-              type="button"
-              onclick="window.navegarPinoAdjacente && window.navegarPinoAdjacente(-1)"
-              class="w-6 h-6 rounded-md flex items-center justify-center text-slate-600 hover:text-slate-950 hover:bg-white transition-colors cursor-pointer text-xs"
-              title="Estrutura anterior (Seta esquerda)"
-              aria-label="Ponto de interesse anterior"
-            >&larr;</button>
-            <span id="pinTourCounter" class="palas-mono-tech px-1.5 text-[10.5px] font-semibold text-slate-600">0 / ${totalPinos}</span>
-            <button
-              type="button"
-              onclick="window.navegarPinoAdjacente && window.navegarPinoAdjacente(1)"
-              class="w-6 h-6 rounded-md flex items-center justify-center text-slate-600 hover:text-slate-950 hover:bg-white transition-colors cursor-pointer text-xs"
-              title="Próxima estrutura (Seta direita)"
-              aria-label="Próximo ponto de interesse"
-            >&rarr;</button>
-          </div>
-        </div>
-        <div class="flex flex-col gap-2">
+      <div class="mt-6 border-t border-slate-200/80 pt-4">
+        <button
+          id="btnTogglePontosInteresse"
+          type="button"
+          data-toggle-pins-list="true"
+          aria-expanded="${String(pontosInteresseExpandidos)}"
+          aria-controls="listaPontosInteresseContainer"
+          class="w-full flex items-center justify-between gap-2 px-3 py-2 rounded-lg text-xs font-medium text-slate-600 hover:text-slate-900 hover:bg-slate-100/80 transition-colors cursor-pointer"
+        >
+          <span id="txtTogglePontosInteresse">${labelToggle}</span>
+          <svg id="iconTogglePontosInteresse" class="w-3.5 h-3.5 text-slate-400 shrink-0 transition-transform duration-150 ${pontosInteresseExpandidos ? "rotate-180" : ""}" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7"/>
+          </svg>
+        </button>
+        <div id="listaPontosInteresseContainer" class="${pontosInteresseExpandidos ? "" : "hidden "}mt-2 flex flex-col gap-1">
           ${listaPinosAtual.map((pin, idx) => {
             const pinIdSafe = escaparHTML(String(pin.id ?? idx + 1));
-            const numIdx = String(idx + 1).padStart(2, "0");
             return `
             <button
               type="button"
               id="btn-pino-${pinIdSafe}"
               data-btn-pin-id="${pinIdSafe}"
-              class="pin-item-btn w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-left transition-all group cursor-pointer"
+              class="pin-item-btn w-full text-left px-3 py-1.5 rounded-lg text-[13px] font-normal text-slate-700 transition-colors cursor-pointer"
             >
-              <div class="flex items-center gap-2.5 min-w-0 pr-2">
-                <span class="pin-index palas-mono-tech text-[11px] font-bold text-slate-400 group-hover:text-teal-700 shrink-0">${numIdx}</span>
-                <span class="h-3.5 w-px bg-slate-200 shrink-0"></span>
-                <span class="pin-indicator w-2 h-2 rounded-full bg-teal-600 shrink-0 transition-transform"></span>
-                <span class="pin-label text-[13px] font-medium text-slate-800 group-hover:text-teal-950 transition-colors truncate">${escaparHTML(pin.rotulo || "Estrutura")}</span>
-              </div>
-              <span class="pin-action text-[11px] font-medium text-slate-500 group-hover:text-teal-700 shrink-0 transition-colors">Focar &rarr;</span>
+              <span class="pin-label block truncate">${escaparHTML(pin.rotulo || "Estrutura")}</span>
             </button>
           `;
-          }).join('')}
+          }).join("")}
         </div>
       </div>
     `;
@@ -1211,6 +1217,11 @@ function renderizarDescricaoETextos() {
   if (!container.__pinClickDelegated) {
     container.__pinClickDelegated = true;
     container.addEventListener("click", (evento) => {
+      const toggleBtn = evento.target.closest("button[data-toggle-pins-list]");
+      if (toggleBtn) {
+        toggleListaPontosInteresse();
+        return;
+      }
       const btn = evento.target.closest("button[data-btn-pin-id]");
       if (!btn) return;
       const pinId = btn.getAttribute("data-btn-pin-id");
@@ -4505,6 +4516,7 @@ Object.assign(window.App, {
   toggleMinimap,
   toggleLaminarioRapido,
   toggleMobileMoreMenu,
+  toggleListaPontosInteresse,
   navegarPinoAdjacente,
   navegarLaminaAdjacente,
   copiarAnotacoesQuestoes,
@@ -4546,6 +4558,7 @@ window.definirTomPlatina            = definirTomPlatina;
 window.toggleMinimap                = toggleMinimap;
 window.toggleLaminarioRapido        = toggleLaminarioRapido;
 window.toggleMobileMoreMenu         = toggleMobileMoreMenu;
+window.toggleListaPontosInteresse  = toggleListaPontosInteresse;
 window.navegarPinoAdjacente         = navegarPinoAdjacente;
 window.navegarLaminaAdjacente       = navegarLaminaAdjacente;
 window.copiarAnotacoesQuestoes      = copiarAnotacoesQuestoes;
