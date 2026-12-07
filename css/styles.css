@@ -1201,5 +1201,68 @@ input#global-search-input:-webkit-autofill:active {
   white-space: nowrap;
 }
 
+/* ==========================================================================
+   SHIMMER SKELETON & SMOOTH IMAGE REVEAL (HOME)
+   ========================================================================== */
+@keyframes palasShimmerSweep {
+  0% { transform: translateX(-100%); }
+  100% { transform: translateX(100%); }
+}
+
+.palas-img-skeleton-dark,
+.palas-img-skeleton-light {
+  position: relative;
+  overflow: hidden;
+}
+
+.palas-img-skeleton-dark::before,
+.palas-img-skeleton-light::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 1;
+  transform: translateX(-100%);
+  animation: palasShimmerSweep 1.35s ease-in-out infinite;
+}
+
+.palas-img-skeleton-dark::before {
+  background: linear-gradient(90deg, transparent 0%, rgba(255, 255, 255, 0.08) 50%, transparent 100%);
+}
+
+.palas-img-skeleton-light::before {
+  background: linear-gradient(90deg, rgba(226, 232, 240, 0.45) 0%, rgba(255, 255, 255, 0.72) 50%, rgba(226, 232, 240, 0.45) 100%);
+}
+
+.palas-img-skeleton-dark.is-img-loaded::before,
+.palas-img-skeleton-light.is-img-loaded::before {
+  display: none;
+  animation: none;
+}
+
+.palas-img-reveal {
+  opacity: 0;
+  transition: opacity 220ms ease-out;
+}
+
+.palas-img-reveal.is-loaded {
+  opacity: 1;
+}
+
+.palas-card-skeleton {
+  opacity: 0.85;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .palas-img-skeleton-dark::before,
+  .palas-img-skeleton-light::before {
+    animation: none !important;
+  }
+  .palas-img-reveal {
+    transition: none !important;
+    opacity: 1 !important;
+  }
+}
+
 
 

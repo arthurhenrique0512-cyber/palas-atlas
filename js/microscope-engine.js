@@ -28,7 +28,7 @@ import {
   derivePreviewImage,
   isGenericStain,
   TOPIC_LABELS
-} from "./active-slides-store.js?v=20261203";
+} from "./active-slides-store.js?v=20261206v1";
 import {
   emitirCertidaoOptica,
   calcularCampoDeVisaoUm,

@@ -26,20 +26,76 @@
   <link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
   <link rel="manifest" href="manifest.webmanifest">
 
-  <!-- Preconnect para reduzir latência nas fontes (deve vir ANTES dos links de fonte) -->
+  <!-- Preconnect para reduzir latência nas fontes e no Firebase -->
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="preconnect" href="https://www.gstatic.com" crossorigin>
+  <link rel="preconnect" href="https://firestore.googleapis.com" crossorigin>
 
   <!-- Google Fonts — Plus Jakarta Sans + Inter + Cormorant Garamond (Logo & Editorial Italic) + JetBrains Mono -->
   <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,600;0,700;1,500;1,600&family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet">
 
   <!-- Folha de Estilos Tailwind Compilada + Estilos Customizados -->
   <link rel="stylesheet" href="css/tailwind.min.css?v=20261204v4">
-  <link rel="stylesheet" href="css/styles.css?v=20261204v1">
+  <link rel="stylesheet" href="css/styles.css?v=20261206v1">
   <link rel="stylesheet" href="css/splash.css?v=20261204v1">
 
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/openseadragon/4.1.0/openseadragon.min.js" integrity="sha384-4BsIv4BUV37POdA1NZ6UcVAsFk96MQXmFLog7pWs+JP+a8k2XjilfManEVdWDxTe" crossorigin="anonymous" defer></script>
-  <script src="https://cdn.jsdelivr.net/gh/usnistgov/OpenSeadragonScalebar@e30716c06939e1dbccaeba7472ba1b98a1f047da/openseadragon-scalebar.js" integrity="sha384-YYQLpFEducqCJ56VBYs7OkD3YHPPdvGqv/90pylgbWFd5FNnYfgVBXlHTRP0h3Ru" crossorigin="anonymous" defer></script>
+  <script>
+    (function () {
+      var preloaded = new Set();
+      function preloadImg(href, priority) {
+        if (!href || typeof href !== 'string' || preloaded.has(href)) return false;
+        preloaded.add(href);
+        var link = document.createElement('link');
+        link.rel = 'preload';
+        link.as = 'image';
+        link.href = href;
+        if (priority && 'fetchPriority' in link) {
+          link.fetchPriority = priority;
+        }
+        document.head.appendChild(link);
+        return true;
+      }
+
+      var warmedFromCache = false;
+      try {
+        var raw = localStorage.getItem('palas_home_slides_v1');
+        if (raw) {
+          var cached = JSON.parse(raw);
+          if (cached && cached.v === 1 && (Date.now() - Number(cached.savedAt || 0)) < 86400000 && Array.isArray(cached.items) && cached.items.length > 0) {
+            var hourIdx = Math.floor(Date.now() / 3600000) % cached.items.length;
+            var heroUrl = cached.items[hourIdx] && cached.items[hourIdx].thumbnailUrl;
+            var vitrineUrl = cached.items[0] && cached.items[0].thumbnailUrl;
+            if (heroUrl) warmedFromCache = preloadImg(heroUrl, 'high') || warmedFromCache;
+            if (vitrineUrl && vitrineUrl !== heroUrl) preloadImg(vitrineUrl, 'low');
+          }
+        }
+      } catch (e) {}
+
+      if (window.location.protocol !== 'file:') {
+        var controller = typeof AbortController === 'function' ? new AbortController() : null;
+        var timer = controller ? setTimeout(function () { controller.abort(); }, 4500) : null;
+        window.__palasEarlySlidesPromise = fetch('/api/home-slides', {
+          headers: { Accept: 'application/json' },
+          credentials: 'same-origin',
+          signal: controller ? controller.signal : undefined
+        })
+          .then(function (res) { return res.ok ? res.json() : null; })
+          .then(function (payload) {
+            if (!warmedFromCache && payload && Array.isArray(payload.slides) && payload.slides.length > 0) {
+              var hourIdx = Math.floor(Date.now() / 3600000) % payload.slides.length;
+              var heroUrl = payload.slides[hourIdx] && payload.slides[hourIdx].previewUrl;
+              var vitrineUrl = payload.slides[0] && payload.slides[0].previewUrl;
+              if (heroUrl) preloadImg(heroUrl, 'high');
+              if (vitrineUrl && vitrineUrl !== heroUrl) preloadImg(vitrineUrl, 'low');
+            }
+            return payload;
+          })
+          .catch(function () { return null; })
+          .finally(function () { if (timer) clearTimeout(timer); });
+      }
+    })();
+  </script>
   <script src="js/brand-logo.js?v=20261123v10"></script>
 
   <!-- Firebase SDK v8: carregado no final do body em ordem correta -->
@@ -392,12 +448,13 @@
                 class="block no-underline rounded-[14px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-700 focus-visible:ring-offset-2"
               >
                 <!-- Janela da Lâmina Real (sem marcações) -->
-                <div id="heroOpticalWindow" class="relative w-full aspect-[4/3] sm:aspect-[16/11] rounded-[14px] overflow-hidden bg-[#122029] select-none cursor-pointer lg:cursor-crosshair">
+                <div id="heroOpticalWindow" class="palas-img-skeleton-dark relative w-full aspect-[4/3] sm:aspect-[16/11] rounded-[14px] overflow-hidden bg-[#122029] select-none cursor-pointer lg:cursor-crosshair">
                   <img
                     id="heroSpecimenImg"
                     alt="Lâmina histológica em destaque"
                     class="hidden w-full h-full object-cover transition-opacity duration-300 opacity-0"
                     fetchpriority="high"
+                    decoding="async"
                   />
 
                   <div class="pointer-events-none absolute inset-0 ring-1 ring-inset ring-slate-900/10 rounded-[14px]"></div>
@@ -512,7 +569,7 @@
 
               <!-- Coluna Vitrine (lg:col-span-7 lg:order-1): Painel Vitrine de Lâminas -->
               <div class="lg:col-span-7 lg:order-1 w-full">
-                <div id="heroSlideShowcase" class="palas-slide-frame group/showcase relative z-20 w-full aspect-[4/3] sm:aspect-[16/10] max-h-[68vh] sm:max-h-[400px] lg:max-h-none rounded-[10px] sm:rounded-2xl overflow-hidden bg-[#122029] border border-slate-200/90 shadow-[0_20px_50px_-12px_rgba(0,0,0,0.22)] flex flex-col justify-between p-4 sm:p-7 select-none cursor-pointer">
+                <div id="heroSlideShowcase" class="palas-img-skeleton-dark palas-slide-frame group/showcase relative z-20 w-full aspect-[4/3] sm:aspect-[16/10] max-h-[68vh] sm:max-h-[400px] lg:max-h-none rounded-[10px] sm:rounded-2xl overflow-hidden bg-[#122029] border border-slate-200/90 shadow-[0_20px_50px_-12px_rgba(0,0,0,0.22)] flex flex-col justify-between p-4 sm:p-7 select-none cursor-pointer">
 
                   <!-- Container de Imagens de Microscopia com Crossfade & Zoom Contínuo 6s -->
                   <div class="absolute inset-0 overflow-hidden pointer-events-none">
@@ -520,6 +577,7 @@
                       id="vitrineImage"
                       alt="Vitrine do acervo"
                       class="hidden w-full h-full object-cover will-change-transform"
+                      decoding="async"
                     />
                   </div>
 
@@ -798,8 +856,29 @@
 
           <!-- Grid de Pranchas Populares (até 5 lâminas via js/home-showcase.js) -->
           <div id="homeSlidesGrid" data-count="0" class="popular-grid-transition grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-5 lg:gap-6">
-            <div class="col-span-full bg-white border border-slate-200/80 rounded-2xl p-8 text-center text-xs font-sans text-slate-500">
-              Carregando lâminas ativas do acervo...
+            <div class="lg:col-span-4 bg-white border border-slate-200/80 rounded-2xl overflow-hidden palas-card-skeleton" aria-hidden="true">
+              <div class="w-full aspect-[4/3] palas-img-skeleton-light border-b border-slate-200/70"></div>
+              <div class="p-4 sm:p-5 space-y-2.5">
+                <div class="h-3 w-20 rounded bg-slate-200/80"></div>
+                <div class="h-5 w-3/4 rounded bg-slate-200/90"></div>
+                <div class="h-3 w-full rounded bg-slate-100"></div>
+              </div>
+            </div>
+            <div class="lg:col-span-4 bg-white border border-slate-200/80 rounded-2xl overflow-hidden palas-card-skeleton" aria-hidden="true">
+              <div class="w-full aspect-[4/3] palas-img-skeleton-light border-b border-slate-200/70"></div>
+              <div class="p-4 sm:p-5 space-y-2.5">
+                <div class="h-3 w-20 rounded bg-slate-200/80"></div>
+                <div class="h-5 w-2/3 rounded bg-slate-200/90"></div>
+                <div class="h-3 w-5/6 rounded bg-slate-100"></div>
+              </div>
+            </div>
+            <div class="lg:col-span-4 hidden sm:block bg-white border border-slate-200/80 rounded-2xl overflow-hidden palas-card-skeleton" aria-hidden="true">
+              <div class="w-full aspect-[4/3] palas-img-skeleton-light border-b border-slate-200/70"></div>
+              <div class="p-4 sm:p-5 space-y-2.5">
+                <div class="h-3 w-20 rounded bg-slate-200/80"></div>
+                <div class="h-5 w-3/5 rounded bg-slate-200/90"></div>
+                <div class="h-3 w-4/5 rounded bg-slate-100"></div>
+              </div>
             </div>
           </div>
 
@@ -894,7 +973,7 @@
             <div class="flex flex-col items-center gap-2.5 w-[132px] sm:w-[144px]">
               <picture>
                 <source srcset="images/team/fernando.webp" type="image/webp">
-                <img src="images/team/fernando.png" loading="lazy" width="80" height="80" alt="Prof. Dr. Fernando Fellicioni" class="w-16 h-16 sm:w-20 sm:h-20 rounded-full object-cover border border-slate-200/80 ring-4 ring-white shadow-sm bg-white">
+                <img src="images/team/fernando.png" loading="lazy" decoding="async" width="80" height="80" alt="Prof. Dr. Fernando Fellicioni" class="w-16 h-16 sm:w-20 sm:h-20 rounded-full object-cover border border-slate-200/80 ring-4 ring-white shadow-sm bg-white">
               </picture>
               <span class="text-xs sm:text-sm font-serif font-bold text-slate-900 leading-snug [text-wrap:balance]">Prof. Dr. Fernando Fellicioni</span>
             </div>
@@ -902,7 +981,7 @@
             <div class="flex flex-col items-center gap-2.5 w-[132px] sm:w-[144px]">
               <picture>
                 <source srcset="images/team/arthur.webp" type="image/webp">
-                <img src="images/team/arthur.png" loading="lazy" width="80" height="80" alt="Arthur Ribeiro" class="w-16 h-16 sm:w-20 sm:h-20 rounded-full object-cover border border-slate-200/80 ring-4 ring-white shadow-sm bg-white">
+                <img src="images/team/arthur.png" loading="lazy" decoding="async" width="80" height="80" alt="Arthur Ribeiro" class="w-16 h-16 sm:w-20 sm:h-20 rounded-full object-cover border border-slate-200/80 ring-4 ring-white shadow-sm bg-white">
               </picture>
               <span class="text-xs sm:text-sm font-serif font-bold text-slate-900 leading-snug [text-wrap:balance]">Arthur Ribeiro</span>
             </div>
@@ -910,7 +989,7 @@
             <div class="flex flex-col items-center gap-2.5 w-[132px] sm:w-[144px]">
               <picture>
                 <source srcset="images/team/iago.webp" type="image/webp">
-                <img src="images/team/iago.png" loading="lazy" width="80" height="80" alt="Iago Mutti" class="w-16 h-16 sm:w-20 sm:h-20 rounded-full object-cover border border-slate-200/80 ring-4 ring-white shadow-sm bg-white">
+                <img src="images/team/iago.png" loading="lazy" decoding="async" width="80" height="80" alt="Iago Mutti" class="w-16 h-16 sm:w-20 sm:h-20 rounded-full object-cover border border-slate-200/80 ring-4 ring-white shadow-sm bg-white">
               </picture>
               <span class="text-xs sm:text-sm font-serif font-bold text-slate-900 leading-snug [text-wrap:balance]">Iago Mutti</span>
             </div>
@@ -918,7 +997,7 @@
             <div class="flex flex-col items-center gap-2.5 w-[132px] sm:w-[144px]">
               <picture>
                 <source srcset="images/team/carolina.webp" type="image/webp">
-                <img src="images/team/carolina.png" loading="lazy" width="80" height="80" alt="Carolina Tatagiba" class="w-16 h-16 sm:w-20 sm:h-20 rounded-full object-cover border border-slate-200/80 ring-4 ring-white shadow-sm bg-white">
+                <img src="images/team/carolina.png" loading="lazy" decoding="async" width="80" height="80" alt="Carolina Tatagiba" class="w-16 h-16 sm:w-20 sm:h-20 rounded-full object-cover border border-slate-200/80 ring-4 ring-white shadow-sm bg-white">
               </picture>
               <span class="text-xs sm:text-sm font-serif font-bold text-slate-900 leading-snug [text-wrap:balance]">Carolina Tatagiba</span>
             </div>
@@ -926,7 +1005,7 @@
             <div class="flex flex-col items-center gap-2.5 w-[132px] sm:w-[144px]">
               <picture>
                 <source srcset="images/team/guilherme.webp" type="image/webp">
-                <img src="images/team/guilherme.png" loading="lazy" width="80" height="80" alt="Guilherme Berto" class="w-16 h-16 sm:w-20 sm:h-20 rounded-full object-cover border border-slate-200/80 ring-4 ring-white shadow-sm bg-white">
+                <img src="images/team/guilherme.png" loading="lazy" decoding="async" width="80" height="80" alt="Guilherme Berto" class="w-16 h-16 sm:w-20 sm:h-20 rounded-full object-cover border border-slate-200/80 ring-4 ring-white shadow-sm bg-white">
               </picture>
               <span class="text-xs sm:text-sm font-serif font-bold text-slate-900 leading-snug [text-wrap:balance]">Guilherme Berto</span>
             </div>
@@ -2069,15 +2148,17 @@
   </div>
 
   <!-- Importação Firebase V8 (via CDN) -->
-  <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js" integrity="sha384-ZaR6mWzmJtrRibZ1Vm7SoHFr8OXjyAuGAXalGDKqbxFT18oi/z+oZLIRFkpeNor1" crossorigin="anonymous"></script>
-  <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js" integrity="sha384-Ke0FJhH7LyRqDxZ0wt+/OXV38yfQVu7g9VPEEGjYmB4RVOY/ta04uecRhsMwT7V3" crossorigin="anonymous"></script>
-  <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js" integrity="sha384-I1LYojsZ5RM1cOda44Z2h42Qa6YfsQ1XkXxREnhp4ueYBR/4d1pG1K+NZM537Vsj" crossorigin="anonymous"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js" integrity="sha384-ZaR6mWzmJtrRibZ1Vm7SoHFr8OXjyAuGAXalGDKqbxFT18oi/z+oZLIRFkpeNor1" crossorigin="anonymous" defer></script>
+  <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js" integrity="sha384-Ke0FJhH7LyRqDxZ0wt+/OXV38yfQVu7g9VPEEGjYmB4RVOY/ta04uecRhsMwT7V3" crossorigin="anonymous" defer></script>
+  <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js" integrity="sha384-I1LYojsZ5RM1cOda44Z2h42Qa6YfsQ1XkXxREnhp4ueYBR/4d1pG1K+NZM537Vsj" crossorigin="anonymous" defer></script>
   <!-- Módulo de Autenticação do Dashboard — carregado após os SDKs do Firebase (escopo global via CDN) -->
   <script type="module" src="js/auth.js?v=20261203"></script>
   
   <!-- Módulos JS Locais com Cache Busting -->
   <script type="module" src="js/slide-security.js?v=20261203"></script>
-  <script type="module" src="js/main.js?v=20261203"></script>
+  <script type="module" src="js/main.js?v=20261206v1"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/openseadragon/4.1.0/openseadragon.min.js" integrity="sha384-4BsIv4BUV37POdA1NZ6UcVAsFk96MQXmFLog7pWs+JP+a8k2XjilfManEVdWDxTe" crossorigin="anonymous" defer fetchpriority="low"></script>
+  <script src="https://cdn.jsdelivr.net/gh/usnistgov/OpenSeadragonScalebar@e30716c06939e1dbccaeba7472ba1b98a1f047da/openseadragon-scalebar.js" integrity="sha384-YYQLpFEducqCJ56VBYs7OkD3YHPPdvGqv/90pylgbWFd5FNnYfgVBXlHTRP0h3Ru" crossorigin="anonymous" defer fetchpriority="low"></script>
   <!-- COOKIE CONSENT BANNER (BARRA DISCRETA) -->
   <div id="cookieBanner" class="palas-glass-instrument fixed bottom-3 left-3 right-3 sm:bottom-5 sm:left-auto sm:right-5 sm:translate-x-0 sm:w-auto sm:max-w-md z-[9999] bg-white/95 backdrop-blur-md border border-slate-200/90 px-4 py-3 rounded-xl shadow-[0_12px_32px_rgba(15,23,42,0.12)] flex-col sm:flex-row sm:items-center justify-between gap-2.5 sm:gap-4 text-xs text-slate-600 leading-snug hidden">
     <p class="m-0">Usamos apenas armazenamento local essencial para preferências e anotações de estudo.</p>

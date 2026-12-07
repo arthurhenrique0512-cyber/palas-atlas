@@ -23,6 +23,12 @@
   to = "/.netlify/functions/assets-manifest"
   status = 200
 
+# Lista pública de lâminas ativas da Home (cacheada no Edge CDN)
+[[redirects]]
+  from = "/api/home-slides"
+  to = "/.netlify/functions/home-slides"
+  status = 200
+
 # Emissão de Tickets Efêmeros Assinados para Lâminas DZI
 [[redirects]]
   from = "/api/tile-auth"

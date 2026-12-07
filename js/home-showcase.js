@@ -13,7 +13,7 @@ import {
   subscribeActiveSlides,
   getHourlySlideIndex,
   getMsUntilNextHour
-} from "./active-slides-store.js?v=20261203";
+} from "./active-slides-store.js?v=20261206v1";
 
 const MAX_POPULAR_VISIBLE = 5;
 const VITRINE_INTERVAL_MS = 8000;
@@ -23,6 +23,8 @@ export function initHomeShowcase() {
 
   let activeSlides = [];
   let isOverrideActive = false;
+  let lastAppliedSignature = null;
+  const warmedUrls = new Set();
 
   // Estado do Hero (rotação horária)
   let hourlyTimer = null;
@@ -32,11 +34,51 @@ export function initHomeShowcase() {
   let vitrineTimer = null;
   let vitrineHovered = false;
   let vitrineTransitioning = false;
+  let vitrineRevealTimer = null;
 
   const prefersReducedMotion = () =>
     typeof window !== "undefined" &&
     typeof window.matchMedia === "function" &&
     window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+  function getSlidesSignature(list) {
+    if (!Array.isArray(list)) return "";
+    return list
+      .map((s) =>
+        [
+          s?.id || "",
+          s?.nome || "",
+          s?.thumbnailUrl || "",
+          s?.stainBadge || "",
+          s?.topico || "",
+          s?.subtitulo || "",
+          Number(s?.raw?.acessos ?? s?.acessos) || 0
+        ].join("|")
+      )
+      .join("\n");
+  }
+
+  function warmImageUrl(url) {
+    if (!url || typeof url !== "string" || warmedUrls.has(url) || typeof Image === "undefined") return;
+    warmedUrls.add(url);
+    const pre = new Image();
+    pre.decoding = "async";
+    pre.src = url;
+  }
+
+  function warmSlideCollection(slides) {
+    if (!Array.isArray(slides) || slides.length === 0) return;
+    const scheduleIdle =
+      typeof window !== "undefined" && typeof window.requestIdleCallback === "function"
+        ? (fn) => window.requestIdleCallback(fn, { timeout: 1200 })
+        : (fn) => setTimeout(fn, 300);
+
+    scheduleIdle(() => {
+      slides.forEach((s) => {
+        if (s?.thumbnailUrl) warmImageUrl(s.thumbnailUrl);
+      });
+    });
+  }
 
   // -------------------------------------------------------------------------
   // 1. PRANCHA ÓPTICA DO HERO (HORÁRIA + SEM MARCAÇÕES + LUPA 2.4x)
@@ -65,12 +107,29 @@ export function initHomeShowcase() {
     if (!slide) return;
 
     if (imgEl) {
-      if (imgEl.getAttribute("src") !== slide.thumbnailUrl) {
-        imgEl.src = slide.thumbnailUrl;
+      const targetSrc = slide.thumbnailUrl || "";
+      if (imgEl.getAttribute("src") !== targetSrc) {
+        imgEl.src = targetSrc;
       }
       imgEl.alt = `${slide.nome} — Lâmina histológica real`;
-      imgEl.classList.remove("hidden", "opacity-0");
-      imgEl.classList.add("opacity-100");
+      imgEl.classList.remove("hidden");
+      if (imgEl.complete && imgEl.naturalWidth > 0) {
+        imgEl.classList.remove("opacity-0");
+        imgEl.classList.add("opacity-100");
+        if (winEl) winEl.classList.add("is-img-loaded");
+      } else {
+        imgEl.classList.remove("opacity-100");
+        imgEl.classList.add("opacity-0");
+        if (winEl) winEl.classList.remove("is-img-loaded");
+        const onReveal = () => {
+          if (imgEl.getAttribute("src") !== targetSrc) return;
+          imgEl.classList.remove("opacity-0");
+          imgEl.classList.add("opacity-100");
+          if (winEl) winEl.classList.add("is-img-loaded");
+        };
+        imgEl.addEventListener("load", onReveal, { once: true });
+        imgEl.addEventListener("error", onReveal, { once: true });
+      }
     }
     if (titleEl) titleEl.textContent = slide.nome;
     if (metaEl) metaEl.textContent = `${slide.topicoShort} · ${slide.stainBadge}`;
@@ -173,8 +232,33 @@ export function initHomeShowcase() {
     imgEl.style.transform = "scale(1.05)";
   }
 
+  function revealVitrineImage(imgEl, cardEl, expectedUrl) {
+    if (!imgEl) return;
+    clearTimeout(vitrineRevealTimer);
+
+    const finishReveal = () => {
+      clearTimeout(vitrineRevealTimer);
+      if (imgEl.getAttribute("src") !== expectedUrl) return;
+      if (cardEl) cardEl.classList.add("is-img-loaded");
+      triggerVitrineZoom(imgEl);
+    };
+
+    if (imgEl.complete && imgEl.naturalWidth > 0) {
+      finishReveal();
+      return;
+    }
+
+    imgEl.style.transition = "none";
+    imgEl.style.opacity = "0";
+    if (cardEl) cardEl.classList.remove("is-img-loaded");
+    imgEl.addEventListener("load", finishReveal, { once: true });
+    imgEl.addEventListener("error", finishReveal, { once: true });
+    vitrineRevealTimer = setTimeout(finishReveal, 2500);
+  }
+
   function renderVitrineSlide(idx, forceImmediate = false) {
     const imgEl = document.getElementById("vitrineImage");
+    const cardEl = document.getElementById("heroSlideShowcase");
     const textContentEl = document.getElementById("vitrineTextContent");
     const badgeWrapperEl = document.getElementById("vitrineBadgeWrapper");
     const titleEl = document.getElementById("vitrineTitle");
@@ -196,6 +280,10 @@ export function initHomeShowcase() {
 
     const nextIndex = ((idx % activeSlides.length) + activeSlides.length) % activeSlides.length;
     const slide = activeSlides[nextIndex];
+    const nextWarmIndex = (nextIndex + 1) % activeSlides.length;
+    if (activeSlides[nextWarmIndex]?.thumbnailUrl) {
+      warmImageUrl(activeSlides[nextWarmIndex].thumbnailUrl);
+    }
 
     const applyContent = () => {
       vitrineIndex = nextIndex;
@@ -206,6 +294,7 @@ export function initHomeShowcase() {
         imgEl.onerror = function () {
           this.onerror = null;
           this.classList.add("hidden");
+          if (cardEl) cardEl.classList.add("is-img-loaded");
         };
       }
       if (titleEl) titleEl.textContent = slide.nome;
@@ -228,7 +317,7 @@ export function initHomeShowcase() {
 
     if (forceImmediate) {
       applyContent();
-      if (imgEl) triggerVitrineZoom(imgEl);
+      if (imgEl) revealVitrineImage(imgEl, cardEl, slide.thumbnailUrl);
       elementsToFade.forEach((el) => {
         el.classList.remove("opacity-0");
         el.classList.add("opacity-100");
@@ -247,7 +336,7 @@ export function initHomeShowcase() {
 
     setTimeout(() => {
       applyContent();
-      if (imgEl) triggerVitrineZoom(imgEl);
+      if (imgEl) revealVitrineImage(imgEl, cardEl, slide.thumbnailUrl);
 
       requestAnimationFrame(() => {
         elementsToFade.forEach((el) => {
@@ -335,12 +424,13 @@ export function initHomeShowcase() {
         class="popular-slide-card palas-card-tactile palas-card-interactive group bg-white border border-slate-200/90 rounded-2xl overflow-hidden flex flex-col justify-between cursor-pointer"
       >
         <div class="bento-card-inner flex flex-col w-full h-full">
-          <div class="bento-media relative w-full aspect-[4/3] bg-slate-100 overflow-hidden border-b border-slate-200/70">
+          <div class="bento-media palas-img-skeleton-light relative w-full aspect-[4/3] bg-slate-100 overflow-hidden border-b border-slate-200/70">
             <img
               src="${escaparHTML(slide.thumbnailUrl)}"
               alt="${escaparHTML(slide.nome)}"
-              class="w-full h-full object-cover group-hover:scale-[1.03] transition-transform duration-300 ease-[cubic-bezier(0.16,1,0.3,1)]"
+              class="palas-img-reveal w-full h-full object-cover group-hover:scale-[1.03] transition-transform duration-300 ease-[cubic-bezier(0.16,1,0.3,1)]"
               loading="lazy"
+              decoding="async"
             />
             <div class="pointer-events-none absolute inset-0 ring-1 ring-inset ring-slate-900/5"></div>
             <div class="absolute top-2.5 left-2.5">
@@ -392,6 +482,19 @@ export function initHomeShowcase() {
       `;
     } else {
       grid.innerHTML = visible.map((slide) => buildPopularCardHTML(slide)).join("");
+      grid.querySelectorAll("img").forEach((img) => {
+        const mediaWrap = img.closest(".bento-media");
+        const markLoaded = () => {
+          img.classList.add("is-loaded");
+          if (mediaWrap) mediaWrap.classList.add("is-img-loaded");
+        };
+        if (img.complete && img.naturalWidth > 0) {
+          markLoaded();
+        } else {
+          img.addEventListener("load", markLoaded, { once: true });
+          img.addEventListener("error", markLoaded, { once: true });
+        }
+      });
     }
     grid.classList.remove("popular-grid-fading");
   }
@@ -435,7 +538,13 @@ export function initHomeShowcase() {
   }
 
   function applySlides(nextSlides, resetIndexes = false) {
-    activeSlides = Array.isArray(nextSlides) ? nextSlides : [];
+    const normalized = Array.isArray(nextSlides) ? nextSlides : [];
+    const nextSignature = getSlidesSignature(normalized);
+    if (!resetIndexes && lastAppliedSignature !== null && nextSignature === lastAppliedSignature) {
+      return;
+    }
+    lastAppliedSignature = nextSignature;
+    activeSlides = normalized;
     if (resetIndexes || vitrineIndex >= activeSlides.length) {
       vitrineIndex = 0;
     }
@@ -445,6 +554,7 @@ export function initHomeShowcase() {
     startVitrineTimer();
     renderPopularGrid();
     updateHomeDynamicMeta();
+    warmSlideCollection(activeSlides);
   }
 
   window.App = window.App || {};
@@ -476,6 +586,7 @@ export function initHomeShowcase() {
 
   window.addEventListener("pagehide", () => {
     clearTimeout(hourlyTimer);
+    clearTimeout(vitrineRevealTimer);
     stopVitrineTimer();
     if (typeof unsub === "function") unsub();
   });

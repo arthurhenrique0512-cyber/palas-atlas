@@ -3,19 +3,75 @@
  * Responsável por gerenciar a navegação, transições de tela e vinculação de estado.
  */
 import { setFrenteAtiva, subscribe, getState } from "./state.js";
-import { initGlobalSearch } from "./search-engine.js?v=20261203";
-import { initHomeShowcase } from "./home-showcase.js?v=20261203";
+import { initGlobalSearch } from "./search-engine.js?v=20261206v1";
+import { initHomeShowcase } from "./home-showcase.js?v=20261206v1";
 import {
   abrirTopico,
   abrirDisciplinaHome,
   encerrarListenersCatalogo
-} from "./histology-catalog.js?v=20261203";
+} from "./histology-catalog.js?v=20261206v1";
+
+const _externalScriptPromises = new Map();
+function loadExternalScript(src, integrity = "") {
+  if (_externalScriptPromises.has(src)) return _externalScriptPromises.get(src);
+  const promise = new Promise((resolve, reject) => {
+    const existing = Array.from(document.scripts || []).find((s) => s.src === src);
+    if (existing) {
+      if (existing.dataset.loaded === "true") {
+        resolve();
+        return;
+      }
+      existing.addEventListener("load", () => resolve(), { once: true });
+      existing.addEventListener("error", () => reject(new Error(`Falha ao carregar ${src}`)), { once: true });
+      return;
+    }
+    const script = document.createElement("script");
+    script.src = src;
+    script.async = true;
+    if (integrity) {
+      script.integrity = integrity;
+      script.crossOrigin = "anonymous";
+    }
+    script.onload = () => {
+      script.dataset.loaded = "true";
+      resolve();
+    };
+    script.onerror = () => reject(new Error(`Falha ao carregar ${src}`));
+    document.head.appendChild(script);
+  });
+  _externalScriptPromises.set(src, promise);
+  return promise;
+}
+
+let _openSeadragonPromise = null;
+function garantirOpenSeadragon() {
+  if (typeof window !== "undefined" && typeof window.OpenSeadragon === "function") {
+    return Promise.resolve();
+  }
+  if (!_openSeadragonPromise) {
+    _openSeadragonPromise = loadExternalScript(
+      "https://cdnjs.cloudflare.com/ajax/libs/openseadragon/4.1.0/openseadragon.min.js",
+      "sha384-4BsIv4BUV37POdA1NZ6UcVAsFk96MQXmFLog7pWs+JP+a8k2XjilfManEVdWDxTe"
+    ).then(() =>
+      loadExternalScript(
+        "https://cdn.jsdelivr.net/gh/usnistgov/OpenSeadragonScalebar@e30716c06939e1dbccaeba7472ba1b98a1f047da/openseadragon-scalebar.js",
+        "sha384-YYQLpFEducqCJ56VBYs7OkD3YHPPdvGqv/90pylgbWFd5FNnYfgVBXlHTRP0h3Ru"
+      )
+    );
+  }
+  return _openSeadragonPromise;
+}
 
 // Lazy loading sob demanda do dashboard-engine para otimizar o bundle do aluno
 let _dashboardEnginePromise = null;
 function carregarDashboardEngine() {
   if (!_dashboardEnginePromise) {
-    _dashboardEnginePromise = import("./dashboard-engine.js?v=20261203");
+    _dashboardEnginePromise = Promise.all([
+      garantirOpenSeadragon().catch((err) => {
+        console.warn("[Palas Atlas] OpenSeadragon indisponível:", err);
+      }),
+      import("./dashboard-engine.js?v=20261203")
+    ]).then(([, mod]) => mod);
   }
   return _dashboardEnginePromise;
 }

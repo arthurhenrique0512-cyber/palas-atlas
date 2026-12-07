@@ -73,11 +73,93 @@ const ORDEM_PRIORITARIA = [
   "FFGk5d9kOAct5HIDdjQ7"
 ];
 
+const CACHE_KEY = "palas_home_slides_v1";
+const CACHE_TTL_MS = 24 * 60 * 60 * 1000;
+const PUBLIC_CACHE_FIELDS = [
+  "status",
+  "nome",
+  "disciplina",
+  "topico",
+  "coloracao",
+  "maxMagnification",
+  "maxMag",
+  "subtitulo",
+  "acessos",
+  "imagemUrl",
+  "dziUrl",
+  "imageUrl",
+  "caminhoImagemBase",
+  "thumbnailUrl",
+  "previewImage",
+  "imagemCapa",
+  "capaUrl"
+];
+
 let _activeSlides = [];
 let _isLoaded = false;
+let _firestoreConfirmed = false;
+let _earlyAttached = false;
 let _lastError = null;
 let _unsubscribeSnapshot = null;
 const _listeners = new Set();
+
+function pickPublicFields(raw = {}) {
+  const out = {};
+  if (!raw || typeof raw !== "object") return out;
+  for (const key of PUBLIC_CACHE_FIELDS) {
+    if (Object.hasOwn(raw, key) && raw[key] !== undefined) {
+      out[key] = raw[key];
+    }
+  }
+  return out;
+}
+
+function readCachedSlides() {
+  if (typeof window === "undefined") return [];
+  try {
+    const raw = window.localStorage?.getItem(CACHE_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    if (
+      !parsed ||
+      parsed.v !== 1 ||
+      Date.now() - Number(parsed.savedAt || 0) >= CACHE_TTL_MS ||
+      !Array.isArray(parsed.items)
+    ) {
+      return [];
+    }
+    const next = [];
+    for (const item of parsed.items) {
+      if (!item || !item.id || !item.data) continue;
+      const normalized = normalizeActiveSlide(item.id, item.data);
+      if (normalized) next.push(normalized);
+    }
+    return sortSlidesDeterministic(next);
+  } catch (e) {
+    return [];
+  }
+}
+
+function writeCachedSlides(slides) {
+  if (typeof window === "undefined") return;
+  try {
+    if (!window.localStorage) return;
+    if (!Array.isArray(slides) || slides.length === 0) {
+      window.localStorage.removeItem(CACHE_KEY);
+      return;
+    }
+    const payload = {
+      v: 1,
+      savedAt: Date.now(),
+      items: slides.map((s) => ({
+        id: s.id,
+        thumbnailUrl: s.thumbnailUrl,
+        data: pickPublicFields(s.raw)
+      }))
+    };
+    window.localStorage.setItem(CACHE_KEY, JSON.stringify(payload));
+  } catch (e) {}
+}
 
 export function isGenericStain(val) {
   const clean = String(val || "").trim().toLowerCase();
@@ -202,7 +284,30 @@ function notifyListeners() {
   });
 }
 
+function attachEarlySlidesBootstrap() {
+  if (_earlyAttached || typeof window === "undefined") return;
+  const earlyPromise = window.__palasEarlySlidesPromise;
+  if (!earlyPromise || typeof earlyPromise.then !== "function") return;
+  _earlyAttached = true;
+  earlyPromise
+    .then((payload) => {
+      if (_firestoreConfirmed || !payload || !Array.isArray(payload.slides)) return;
+      const next = [];
+      for (const row of payload.slides) {
+        if (!row || !row.id || !row.data) continue;
+        const normalized = normalizeActiveSlide(row.id, row.data);
+        if (normalized) next.push(normalized);
+      }
+      if (next.length === 0) return;
+      _activeSlides = sortSlidesDeterministic(next);
+      writeCachedSlides(_activeSlides);
+      notifyListeners();
+    })
+    .catch(() => {});
+}
+
 function ensureFirestoreSubscription() {
+  attachEarlySlidesBootstrap();
   if (_unsubscribeSnapshot) return;
   if (typeof db === "undefined" || !db) {
     _isLoaded = true;
@@ -223,8 +328,10 @@ function ensureFirestoreSubscription() {
             if (normalized) next.push(normalized);
           });
           _activeSlides = sortSlidesDeterministic(next);
+          _firestoreConfirmed = true;
           _isLoaded = true;
           _lastError = null;
+          writeCachedSlides(_activeSlides);
           notifyListeners();
         },
         (err) => {
@@ -278,6 +385,8 @@ export function getMsUntilNextHour(nowMs = Date.now()) {
 }
 
 if (typeof window !== "undefined") {
+  _activeSlides = readCachedSlides();
+
   window.addEventListener("pagehide", () => {
     if (typeof _unsubscribeSnapshot === "function") {
       try {

@@ -12,7 +12,7 @@ import { db } from "./firebase-config.js";
 import { catalogData } from "./catalog-data.js?v=20261123v2";
 import { getState, subscribe, setFrenteAtiva } from "./state.js";
 import { escaparHTML } from "./sanitizer.js";
-import { subscribeActiveSlides, getActiveSlides, isGenericStain, derivePreviewImage } from "./active-slides-store.js?v=20261203";
+import { subscribeActiveSlides, getActiveSlides, isGenericStain, derivePreviewImage } from "./active-slides-store.js?v=20261206v1";
 
 let disciplinaAtual = "histologia";
 

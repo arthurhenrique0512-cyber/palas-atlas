@@ -74,10 +74,10 @@ Exemplo:
     fs.renameSync(generatedFiles, finalFiles);
   }
 
-  // 2. Gera o preview/thumbnail otimizado de alta resolução (largura 1200px)
+  // 2. Gera o preview/thumbnail otimizado progressivo para carregamento instantâneo na Home
   await sharp(inputPath)
-    .resize(1200, 800, { fit: 'inside', withoutEnlargement: true })
-    .jpeg({ quality: 85 })
+    .resize(1000, 750, { fit: 'inside', withoutEnlargement: true })
+    .jpeg({ quality: 78, progressive: true, mozjpeg: true })
     .toFile(previewJpg);
 
   const elapsed = ((Date.now() - start) / 1000).toFixed(1);
