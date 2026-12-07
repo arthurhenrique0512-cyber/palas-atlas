@@ -17,7 +17,7 @@
  */
 
 import { isCurator } from "./curator.js?v=20261203";
-import { applyCaptureData, captureImagePath, imagemDoDocumento, imagemParaVisor } from "./slide-capture.js?v=20261203";
+import { applyCaptureData, captureImagePath, imagemDoDocumento, imagemParaVisor } from "./slide-capture.js?v=20261207";
 import { db } from "./firebase-config.js";
 import {
   sanitizarHTMLDescricao,
@@ -35,8 +35,11 @@ import {
   formatarComprimento,
   objetivaDisponivel,
   calcularMppPorMicrometro,
-  mppCompativel
-} from "./optics-calibration.js?v=20261203";
+  mppCompativel,
+  resolverDimensoesFotoEfetivas,
+  calcularZoomAncoraFoto,
+  FOTO_PADRAO_BANCADA
+} from "./optics-calibration.js?v=20261207";
 
 // ---------------------------------------------------------------------------
 // Estado do modulo
@@ -84,6 +87,7 @@ let _viewerInstanceSeq      = 0;
 let _activeOpenTimer        = null;
 let _styleSyncTimer         = null;
 let _stageResizeObserver    = null;
+let _syncZoomTelemetry      = null;
 
 // Estado editorial e controles de bancada
 let modoBancadaAtivo        = false;
@@ -146,7 +150,7 @@ export function atualizarScalebarEditorial() {
   }
 
   const currentZoom = viewer.viewport.getZoom(true);
-  const nativeZoom  = getNativeZoomRef();
+  const nativeZoom  = getPixelNativeZoomRef();
   if (!currentZoom || !nativeZoom || currentZoom <= 0 || nativeZoom <= 0) {
     box.classList.add("hidden");
     box.classList.remove("flex");
@@ -209,8 +213,16 @@ function sincronizarTamanhoDoViewer() {
   try {
     if (typeof viewer.forceResize === "function") viewer.forceResize();
     else viewer.viewport.resize(viewer.viewport.getContainerSize(), false);
+    if (viewer.world && viewer.world.getItemCount() > 0) {
+      const cs = typeof viewer.viewport.getContainerSize === "function" ? viewer.viewport.getContainerSize() : null;
+      if (cs && cs.x > 0 && cs.y > 0) {
+        aplicarLimitesOpticos({ recalcularCertidao: false });
+        viewer.viewport.applyConstraints(true);
+      }
+    }
     viewer.forceRedraw();
-    atualizarScalebarEditorial();
+    if (typeof _syncZoomTelemetry === "function") _syncZoomTelemetry();
+    else atualizarScalebarEditorial();
   } catch (e) { /* viewer em transição: ignora */ }
 }
 
@@ -375,6 +387,8 @@ const fallbackLaminas = {
     coloracao: 'Hematoxilina e Eosina (H&E)',
     maxMagnification: 40,
     objetivaCaptura: 40,
+    fotoLargura: 1920,
+    fotoAltura: 1080,
     mpp: 0.156,
     metodoCalibracao: 'referencia_biologica_hemacia_7.5um',
     defaultCenter: { x: 0.5, y: 0.70 },
@@ -403,6 +417,7 @@ const fallbackLaminas = {
         rotulo: "Hemácia / Vaso Sanguíneo",
         x: 1702.79,
         y: 6851.49,
+        mag: 35,
         zoom: 3.5
       },
       {
@@ -410,6 +425,7 @@ const fallbackLaminas = {
         rotulo: "Queratina / Estrato Córneo",
         x: 1091.31,
         y: 5586.05,
+        mag: 20,
         zoom: 2.8
       },
       {
@@ -417,6 +433,7 @@ const fallbackLaminas = {
         rotulo: "Interface Dermo-Epidérmica",
         x: 1631.39,
         y: 6802.9,
+        mag: 25,
         zoom: 3.2
       },
       {
@@ -424,6 +441,7 @@ const fallbackLaminas = {
         rotulo: "Papila Dérmica Vascularizada",
         x: 1682.44,
         y: 6869.79,
+        mag: 35,
         zoom: 3.5
       }
     ],
@@ -435,6 +453,7 @@ const fallbackLaminas = {
         enunciado: "Examine a epiderme e identifique a camada imediatamente abaixo do estrato córneo que contém volumosos grânulos basofílicos de querato-hialina.",
         x: 1631.39,
         y: 6802.9,
+        mag: 25,
         zoom: 3.0
       },
       {
@@ -444,6 +463,7 @@ const fallbackLaminas = {
         enunciado: "Localize a transição entre o epitélio avascular e o tecido conjuntivo da derme. Como as papilas dérmicas aumentam a adesão e a nutrição do epitélio?",
         x: 1702.79,
         y: 6851.49,
+        mag: 30,
         zoom: 3.2
       }
     ]
@@ -459,6 +479,8 @@ const fallbackLaminas = {
     coloracao: 'Corte por Desgaste',
     maxMagnification: 40,
     objetivaCaptura: 40,
+    fotoLargura: 1920,
+    fotoAltura: 1080,
     mpp: 0.156,
     metodoCalibracao: 'referencia_biologica_hemacia_7.5um',
     defaultCenter: { x: 0.65, y: 0.525 },
@@ -483,6 +505,7 @@ const fallbackLaminas = {
         enunciado: "Examine o campo microscópico focalizado e identifique o canal vascular central (Canal de Havers) e as lamelas ósseas concêntricas dispostas ao redor.",
         x: 0.65,
         y: 0.525,
+        mag: 18,
         zoom: 2.2
       },
       {
@@ -492,6 +515,7 @@ const fallbackLaminas = {
         enunciado: "Observe as cavidades fusiformes escuras (lacunas) entre as lamelas e descreva como os canalículos radiados viabilizam a comunicação e nutrição osteocitária na matriz mineralizada.",
         x: 0.685,
         y: 0.515,
+        mag: 32,
         zoom: 3.5
       }
     ]
@@ -507,6 +531,8 @@ const fallbackLaminas = {
     coloracao: 'Corte por Desgaste',
     maxMagnification: 10,
     objetivaCaptura: 10,
+    fotoLargura: 1920,
+    fotoAltura: 1080,
     mpp: 0.625,
     metodoCalibracao: 'referencia_biologica_hemacia_7.5um',
     defaultCenter: { x: 0.5, y: 0.5 },
@@ -535,6 +561,8 @@ const fallbackLaminas = {
     coloracao: 'Corte por Desgaste',
     maxMagnification: 40,
     objetivaCaptura: 40,
+    fotoLargura: 1920,
+    fotoAltura: 1080,
     mpp: 0.156,
     metodoCalibracao: 'referencia_biologica_hemacia_7.5um',
     defaultCenter: { x: 0.5, y: 0.5 },
@@ -646,6 +674,11 @@ function iniciarMicroscopio() {
     const rawNomeParam = urlParams.get("nome");
     const rawDiscParam = urlParams.get("disciplina");
     const rawColorParam = urlParams.get("coloracao");
+    const fotoWParam = Number(urlParams.get("fotoW"));
+    const fotoHParam = Number(urlParams.get("fotoH"));
+    const isEsofagoVga = String(dziParam).toLowerCase().includes("esofago_tm_ct");
+    const fotoLargura = (Number.isFinite(fotoWParam) && fotoWParam >= 100) ? Math.round(fotoWParam) : (isEsofagoVga ? 640 : 1920);
+    const fotoAltura = (Number.isFinite(fotoHParam) && fotoHParam >= 100) ? Math.round(fotoHParam) : (isEsofagoVga ? 480 : 1080);
 
     laminaAtualData = {
       id: "local-dzi",
@@ -653,6 +686,13 @@ function iniciarMicroscopio() {
       disciplina: (rawDiscParam && rawDiscParam.trim()) ? rawDiscParam.trim().slice(0, 60) : "histologia",
       coloracao: (rawColorParam && rawColorParam.trim()) ? rawColorParam.trim().slice(0, 140) : defaultColor,
       maxMagnification: maxMagParam,
+      objetivaCaptura: maxMagParam,
+      fotoLargura,
+      fotoAltura,
+      ...(isEsofagoVga ? {
+        mpp: maxMagParam <= 10 ? 1.44 : 0.36,
+        metodoCalibracao: "estimativa_vga_sensor_0.5x"
+      } : {}),
       imagemUrl: dziParam.trim(),
       descricaoHTML: defaultDesc,
       pinos: [],
@@ -1615,6 +1655,7 @@ function destruirInstanciaViewer() {
   }
   viewer = null;
   window.viewer = null;
+  _syncZoomTelemetry = null;
 }
 
 export function destruirMicroscopio() {
@@ -1686,8 +1727,8 @@ async function inicializarOpenSeadragon() {
   const maxMagInicial = Number(laminaAtualData.maxMagnification || laminaAtualData.maxZoomLevel || laminaAtualData.maxMag) || 40;
   const mppInicial = Number(laminaAtualData.mpp) || (40 / maxMagInicial) * 0.156;
 
-  // TRAVA FÍSICA RIGOROSA: maxZoomPixelRatio: 1.0 (garante resolução nativa 1:1, ZERO ampliação vazia / pixel esticado)
-  const maxZoomPixelRatio = 1.0;
+  // Limite máximo de ampliação CSS sobre pixels da imagem (2.0 permite compensar capturas VGA mantendo escala histológica)
+  const maxZoomPixelRatio = 2.0;
 
   // Garantir dimensões explícitas no container e prevenção de interferência de gestos do navegador
   container.style.width = "100%";
@@ -1721,6 +1762,7 @@ async function inicializarOpenSeadragon() {
       animationTime:            0.45,
       blendTime:                0.1,
       maxZoomPixelRatio:        maxZoomPixelRatio,
+      preserveImageSizeOnResize: true,
       // Evita over-fetching de 4x em 4x/10x/20x mantendo nitidez 1:1 em 40x e respeitando o rate-limit de /api/tile
       minPixelRatio:            0.75,
       immediateRender:          true,
@@ -1836,7 +1878,7 @@ async function inicializarOpenSeadragon() {
       const mpp = obterMppAtivo();
       const cs = viewer.viewport.getContainerSize();
       const fovUm = mpp
-        ? calcularCampoDeVisaoUm(cs?.x, viewer.viewport.getZoom(true), getNativeZoomRef(), mpp)
+        ? calcularCampoDeVisaoUm(cs?.x, viewer.viewport.getZoom(true), getPixelNativeZoomRef(), mpp)
         : null;
       fovDisplay.textContent = fovUm ? formatarComprimento(fovUm) : "—";
     }
@@ -1844,6 +1886,7 @@ async function inicializarOpenSeadragon() {
     atualizarScalebarEditorial();
     atualizarLenteBotaoAtivo();
   };
+  _syncZoomTelemetry = updateZoomDisplay;
 
   // Evento: imagem aberta com sucesso
   const onOpenSuccess = () => {
@@ -2009,12 +2052,14 @@ async function inicializarOpenSeadragon() {
 // 5.4 Calibração Óptica e Certidão por Lâmina
 // ---------------------------------------------------------------------------
 
-// Perfil de calibração padrão derivado da referência biológica (Hemácia da Pele Espessa: 48px = 7.5 µm -> 0.156 µm/px a 40x)
+// Perfil de calibração padrão da bancada (38MP FHD V6 + Adaptador 0.5x; Hemácia da Pele Espessa: 48px = 7.5 µm -> 0.156 µm/px a 40x)
 export const PERFIL_OPTICO_PADRAO = {
   id: "bancada-palas-atlas",
-  nome: "Bancada Palas Atlas (Calibração Biológica - Hemácia Humana 7.5 µm)",
-  camera: "Câmera Digital Microscópica",
+  nome: "Bancada Palas Atlas (38MP FHD V6 + Adaptador 0.5x)",
+  camera: "38MP FHD Camera V6 (CMOS 1/2.3\")",
   adaptador: 0.5,
+  fotoLargura: FOTO_PADRAO_BANCADA.largura,
+  fotoAltura: FOTO_PADRAO_BANCADA.altura,
   calibracoes: {
     "4":   1.562,
     "10":  0.625,
@@ -2047,7 +2092,7 @@ export function recalcularCertidaoOptica() {
   certidaoOpticaAtual = emitirCertidaoOptica({
     lamina: laminaAtualData,
     manifesto: null,
-    perfil: !Number(laminaAtualData.mpp) ? PERFIL_OPTICO_PADRAO : null,
+    perfil: PERFIL_OPTICO_PADRAO,
     dimensoesDzi
   });
 
@@ -2059,16 +2104,18 @@ export function recalcularCertidaoOptica() {
   return certidaoOpticaAtual;
 }
 
-export function aplicarLimitesOpticos() {
+export function aplicarLimitesOpticos({ recalcularCertidao = true } = {}) {
   if (!viewer || !viewer.viewport) return;
-  recalcularCertidaoOptica();
+  if (recalcularCertidao) recalcularCertidaoOptica();
 
+  homeZoomRef = viewer.viewport.getHomeZoom() || homeZoomRef;
   const maxMag = Number(laminaAtualData?.maxMagnification || laminaAtualData?.maxZoomLevel || laminaAtualData?.maxMag) || 40;
   const zoom4x = getZoom4xRef();
-  const minOSDZoom = zoom4x * 0.90;
+  const minBase = (homeZoomRef && homeZoomRef > 0) ? Math.min(zoom4x, homeZoomRef) : zoom4x;
+  const minOSDZoom = minBase * 0.90;
   const maxOSDZoom = calcularZoomParaMagnificacao(maxMag);
 
-  // Trava física absoluta no teto de ampliação real da lâmina
+  // Trava física no teto de ampliação real da lâmina (âncora de 1 foto individual)
   viewer.viewport.minZoomLevel = minOSDZoom;
   viewer.viewport.maxZoomLevel = maxOSDZoom;
 
@@ -2088,7 +2135,7 @@ export function aplicarLimitesOpticos() {
 /**
  * Analisador Automático de DZI e Calibração Óptica.
  * Inspeciona as dimensões nativas do XML DZI (Width, Height, TileSize)
- * e calcula as proporções matemáticas exatas para 4x, 10x, 40x e 100x.
+ * e calcula as proporções matemáticas exatas para 4x, 10x, 20x, 40x, 60x e 100x.
  *
  * @param {OpenSeadragon.TiledImage} [tiledImage] - Imagem no OpenSeadragon
  * @param {number} [maxMagNominal=40] - Magnificação da objetiva de captura
@@ -2115,12 +2162,15 @@ export function analisarProporcoesOpticasDzi(tiledImage, maxMagNominal) {
     imgHeight = cs.y;
   }
 
-  const nativeZoom = getNativeZoomRef();
+  const pixelNativeZoom = getPixelNativeZoomRef();
+  const anchorZoom = getObjectiveAnchorZoomRef();
   const z4x   = calcularZoomParaMagnificacao(4);
   const z10x  = calcularZoomParaMagnificacao(10);
+  const z20x  = calcularZoomParaMagnificacao(20);
   const z40x  = calcularZoomParaMagnificacao(40);
   const z60x  = calcularZoomParaMagnificacao(60);
   const z100x = calcularZoomParaMagnificacao(100);
+  const minBase = (homeZoom && homeZoom > 0) ? Math.min(z4x, homeZoom) : z4x;
 
   const proporcoes = {
     imgWidth,
@@ -2131,25 +2181,29 @@ export function analisarProporcoesOpticasDzi(tiledImage, maxMagNominal) {
     containerWidth: containerSize.x,
     containerHeight: containerSize.y,
     maxMagnification: maxMag,
-    nativeZoom,
+    nativeZoom: pixelNativeZoom,
+    anchorZoom,
     homeZoom,
     zoomLevels: {
       "4x": z4x,
       "10x": z10x,
+      "20x": z20x,
       "40x": z40x,
       "60x": z60x,
       "100x": z100x
     },
-    minOSDZoom: z4x * 0.90,
+    minOSDZoom: minBase * 0.90,
     maxOSDZoom: calcularZoomParaMagnificacao(maxMag)
   };
 
   if (imgWidth > 0) {
+    const fotoInfo = certidaoOpticaAtual?.fotoIndividual;
+    const fotoLabel = fotoInfo ? `${Math.round(fotoInfo.larguraEfetiva)}×${Math.round(fotoInfo.alturaEfetiva)} px` : "1920×1080 px";
     console.info(
       `%c[Palas Atlas • Calibração Óptica DZI]%c ${laminaAtualData?.nome || 'Lâmina'}\n` +
       `• Resolução DZI: ${imgWidth} × ${imgHeight} px (${proporcoes.megapixels} MP, Proporção: ${proporcoes.aspectRatio})\n` +
-      `• Objetiva Máxima: ${maxMag}x (100% resolução nativa 1:1 = zoom ${nativeZoom.toFixed(3)})\n` +
-      `• Visão Panorâmica 4x: zoom ${z4x.toFixed(3)} (Campo panorâmico calibrado)\n` +
+      `• Âncora 1 Foto (${fotoLabel}): ${maxMag}x = zoom ${anchorZoom.toFixed(3)} (pixel 1:1 = ${pixelNativeZoom.toFixed(3)})\n` +
+      `• Visão Panorâmica 4x: zoom ${z4x.toFixed(3)} (${((4 / maxMag) * 100).toFixed(0)}% da âncora)\n` +
       `• Objetiva 10x: zoom ${z10x.toFixed(3)}\n` +
       `• Objetiva 40x: zoom ${z40x.toFixed(3)}`,
       "color: #c8ad5f; font-weight: bold;",
@@ -2161,14 +2215,10 @@ export function analisarProporcoesOpticasDzi(tiledImage, maxMagNominal) {
 }
 
 /**
- * Retorna o zoom nativo 1:1 da câmera (nativeZoom).
- * Em microscopia digital, a resolução nativa da captura (1 imagem pixel = 1 CSS pixel)
- * corresponde à objetiva física com a qual a lâmina foi digitalizada (maxMag, ex: 40x).
- *
- * É calculado dinamicamente em relação à geometria atual do viewport para manter
- * precisão absoluta em qualquer tamanho de tela ou redimensionamento da janela.
+ * Retorna o zoom de pixel nativo 1:1 (1 imagem pixel = 1 CSS pixel).
+ * Uso exclusivo da camada métrica espacial (scalebar, régua e largura do campo em µm).
  */
-export function getNativeZoomRef() {
+export function getPixelNativeZoomRef() {
   if (!viewer || !viewer.viewport) return 1.0;
   try {
     const item = viewer.world && viewer.world.getItemCount() > 0 ? viewer.world.getItemAt(0) : null;
@@ -2183,6 +2233,47 @@ export function getNativeZoomRef() {
   return baseHome * 5.0;
 }
 
+/** Alias de retrocompatibilidade para o zoom de pixel nativo 1:1. */
+export function getNativeZoomRef() {
+  return getPixelNativeZoomRef();
+}
+
+/**
+ * Retorna o zoom âncora correspondente a 1 foto individual da objetiva de captura (maxMag),
+ * encaixando o lado menor da foto efetiva no lado menor do container do visualizador.
+ */
+export function getObjectiveAnchorZoomRef() {
+  const pixelNative = getPixelNativeZoomRef();
+  if (!viewer || !viewer.viewport || laminaAtualData?._usingPreviewFallback) return pixelNative;
+  const cs = typeof viewer.viewport.getContainerSize === "function" ? viewer.viewport.getContainerSize() : null;
+  if (!cs || !(cs.x > 0) || !(cs.y > 0)) return pixelNative;
+
+  const foto = certidaoOpticaAtual?.fotoIndividual || resolverDimensoesFotoEfetivas({
+    lamina: laminaAtualData || {},
+    perfil: PERFIL_OPTICO_PADRAO,
+    fatorReducao: laminaAtualData?.fatorReducao || 1
+  });
+  if (!foto) return pixelNative;
+
+  let fw = foto.larguraEfetiva;
+  let fh = foto.alturaEfetiva;
+  if (foto.origem === "perfil") {
+    const dims = getDziDimensions();
+    if (dims && dims.largura > 0 && dims.altura > 0 && dims.largura < fw && dims.altura < fh) {
+      fw = dims.largura;
+      fh = dims.altura;
+    }
+  }
+
+  return calcularZoomAncoraFoto({
+    zoomPixelNativo: pixelNative,
+    containerLargura: cs.x,
+    containerAltura: cs.y,
+    fotoLargura: fw,
+    fotoAltura: fh
+  }) || pixelNative;
+}
+
 /**
  * Objetiva de captura da lâmina (ex: 40). É a âncora física da escala.
  */
@@ -2191,20 +2282,16 @@ function getMaxMagLamina() {
 }
 
 /**
- * Converte um valor nominal de ampliação ótica (ex: 4, 10, 40)
- * para o nível de zoom correspondente no OpenSeadragon — FÍSICA REAL, calculada pelo DZI.
+ * Converte um valor nominal de ampliação ótica (ex: 4, 10, 20, 40)
+ * para o nível de zoom correspondente no OpenSeadragon — ancorado em 1 foto individual.
  *
- * Âncora: a objetiva em que a lâmina foi capturada (maxMag) = resolução nativa 1:1 do DZI
- * (1 pixel da imagem = 1 pixel da tela). As demais objetivas são proporcionais:
- *   zoom(M) = nativeZoom × M / maxMag
- *   Ex. captura em 40x → 40x = 100% | 10x = 25% | 4x = 10% da resolução capturada.
- * Lâminas pequenas aparecem com margem preta em 4x (comportamento físico correto).
- * Vale para QUALQUER lâmina nova, sem parâmetro manual.
+ *   zoom(M) = anchorZoom × (M / maxMag)
+ *   Ex. captura em 40x → 40x = 100% | 10x = 25% | 4x = 10% de 1 foto individual.
  */
 export function calcularZoomParaMagnificacao(mag) {
-  const native = getNativeZoomRef();
+  const anchor = getObjectiveAnchorZoomRef();
   const m = Number(mag) || 4;
-  return native * (m / getMaxMagLamina());
+  return anchor * (m / getMaxMagLamina());
 }
 
 /**
@@ -2216,18 +2303,18 @@ export function getZoom4xRef() {
 
 /**
  * Converte o zoom interno do OpenSeadragon (viewer.viewport.getZoom(true))
- * para o equivalente de ampliação ótica real baseado na escala física das objetivas.
+ * para o equivalente de ampliação ótica real baseado na âncora de 1 foto individual.
  *
  * @param {number} [osdZoom] - Zoom interno OSD opcional
- * @returns {number} Magnificação ótica numérica (ex: 4.0, 10.0, 40.0)
+ * @returns {number} Magnificação ótica numérica (ex: 4.0, 10.0, 20.0, 40.0)
  */
 export function calcularMagnificacaoOtica(osdZoom) {
   if (!viewer || !viewer.viewport) return 4;
-  const z4 = getZoom4xRef();
-  if (!z4 || z4 <= 0) return 4;
+  const anchor = getObjectiveAnchorZoomRef();
+  const maxMag = getMaxMagLamina();
+  if (!anchor || anchor <= 0) return 4;
 
   const currentZoom = typeof osdZoom === "number" ? osdZoom : viewer.viewport.getZoom(true);
-  const maxMag = Number(laminaAtualData?.maxMagnification || laminaAtualData?.maxZoomLevel || laminaAtualData?.maxMag) || 40;
   const maxOSDZoom = calcularZoomParaMagnificacao(maxMag);
 
   // Travamento rígido: se o zoom estiver no teto físico da lâmina, exibe rigorosamente maxMag (ex: 40x)
@@ -2235,18 +2322,21 @@ export function calcularMagnificacaoOtica(osdZoom) {
     return maxMag;
   }
 
-  // Relação ótica linear direta: Magnificação = 4 * (zoomAtual / zoom4x)
-  const magRaw = 4 * (currentZoom / z4);
+  // Relação ótica linear direta ancorada na foto individual: Magnificação = maxMag * (zoomAtual / anchorZoom)
+  const magRaw = maxMag * (currentZoom / anchor);
 
   // Snap suave para valores nominais se muito próximo (respeitando teto real maxMag)
-  if (Math.abs(magRaw - 4) < 0.35) return 4;
+  if (Math.abs(magRaw - 4) < 0.45) return 4;
   if (maxMag >= 10 && Math.abs(magRaw - 10) < 0.8) return 10;
+  if (maxMag >= 20 && Math.abs(magRaw - 20) < 1.2) return 20;
   if (maxMag >= 40 && Math.abs(magRaw - 40) < 2.5) return 40;
   if (maxMag >= 60 && Math.abs(magRaw - 60) < 3.0) return 60;
   if (maxMag >= 100 && Math.abs(magRaw - 100) < 4.5) return 100;
 
-  // O valor exibido NUNCA ultrapassa maxMag (impede exibição de 50x quando maxMag for 40x)
-  return Math.max(4, Math.min(maxMag, Math.round(magRaw * 10) / 10));
+  // Em lâminas gigantes onde homeZoom < 4x, mostra o valor real (< 4x); caso contrário, clamp em [4, maxMag]
+  const arredondado = Math.round(magRaw * 10) / 10;
+  const minExibivel = magRaw < 3.5 ? Math.max(0.5, arredondado) : Math.max(4, arredondado);
+  return Math.min(maxMag, minExibivel);
 }
 
 /**
@@ -2281,9 +2371,11 @@ function atualizarLenteBotaoAtivo() {
     objetivo = "100x";
   } else if (maxMag >= 60 && mag >= 50) {
     objetivo = "60x";
-  } else if (mag >= (maxMag <= 40 ? 25 : 30)) {
+  } else if (maxMag >= 40 && mag >= 28) {
     objetivo = "40x";
-  } else if (mag >= 7) {
+  } else if (maxMag >= 20 && mag >= 14.5) {
+    objetivo = "20x";
+  } else if (maxMag >= 10 && mag >= 7) {
     objetivo = "10x";
   }
 
@@ -2786,6 +2878,19 @@ export function toggleMarcacoesNoViewer(forcarEstado) {
   renderizarTodasMarcacoesNoViewer();
 }
 
+function resolverZoomAlvoAnotacao(anotacao, homeZoom) {
+  const maxMag = getMaxMagLamina();
+  if (anotacao && Number(anotacao.mag) > 0) {
+    return calcularZoomParaMagnificacao(Math.min(maxMag, Number(anotacao.mag)));
+  }
+  if (anotacao && Number(anotacao.zoom) > 0) {
+    return Number(anotacao.zoom);
+  }
+  const fallbackMag = Math.min(maxMag, Math.max(10, maxMag * 0.6));
+  const zFallback = calcularZoomParaMagnificacao(fallbackMag);
+  return Math.max(viewer.viewport.getZoom(), Math.min(zFallback, (homeZoom || 1) * 3.5));
+}
+
 export function focarPinoNoViewer(pinIdRaw, { permitirToggle = false } = {}) {
   if (!viewer || !viewer.viewport || !window.OpenSeadragon) {
     console.warn("[Palas Atlas] Viewer OpenSeadragon não inicializado ao tentar focar pino.");
@@ -2844,13 +2949,7 @@ export function focarPinoNoViewer(pinIdRaw, { permitirToggle = false } = {}) {
   // Cálculo do Ponto Alvo e do Zoom Óptico Ideal
   const homeZoom = homeZoomRef || viewer.viewport.getHomeZoom() || 1;
   let targetPoint = null;
-  let targetZoom;
-
-  if (pino.zoom && Number(pino.zoom) > 0) {
-    targetZoom = Number(pino.zoom);
-  } else {
-    targetZoom = Math.max(viewer.viewport.getZoom(), homeZoom * 3.5);
-  }
+  let targetZoom = resolverZoomAlvoAnotacao(pino, homeZoom);
 
   if (pino.type === "circle") {
     let r = Number(pino.radius) || 250;
@@ -2860,7 +2959,12 @@ export function focarPinoNoViewer(pinIdRaw, { permitirToggle = false } = {}) {
       r *= contentSize.x;
     }
     targetPoint = converterPontoParaViewport(pino.x, pino.y, contentSize);
-    targetZoom = homeZoom * Math.min(5.5, Math.max(2.2, 1400 / (Math.max(1, r) * 2)));
+    if (!(Number(pino.mag) > 0)) {
+      const cs = typeof viewer.viewport.getContainerSize === "function" ? viewer.viewport.getContainerSize() : null;
+      const minC = (cs && cs.x > 0 && cs.y > 0) ? Math.min(cs.x, cs.y) : 700;
+      const zCircle = getPixelNativeZoomRef() * ((minC * 0.40) / Math.max(1, r * 2));
+      targetZoom = Math.max(getZoom4xRef(), zCircle);
+    }
   } else if (pino.type === "arrow") {
     const rawEndX = pino.endX != null ? pino.endX : pino.end_x;
     const rawEndY = pino.endY != null ? pino.endY : pino.end_y;
@@ -3013,9 +3117,7 @@ export function focarQuestaoNoViewer(questaoId) {
   questaoAtivaId = idBuscado;
 
   // Pan & Zoom com centralização precisa ancorada na questão
-  let targetZoom = (q.zoom && Number(q.zoom) > 0)
-    ? Number(q.zoom)
-    : Math.max(viewer.viewport.getZoom(), (homeZoomRef || 1) * 3.5);
+  let targetZoom = resolverZoomAlvoAnotacao(q, homeZoomRef || 1);
 
   if (viewer.viewport.maxZoomLevel) {
     targetZoom = Math.min(targetZoom, viewer.viewport.maxZoomLevel * 0.95);
@@ -3763,7 +3865,7 @@ function registrarAtalhosTecladoMicroscopio() {
     const key = e.key;
     const lower = key ? key.toLowerCase() : "";
 
-    const lensMap = { "1": 4, "2": 10, "3": 40, "4": 60, "5": 100 };
+    const lensMap = { "1": 4, "2": 10, "3": 20, "4": 40, "5": 60, "6": 100 };
     if (key in lensMap) {
       const mag = lensMap[key];
       if (mag <= getMaxMagLamina()) {
@@ -4038,13 +4140,32 @@ function atualizarCertidaoOpticaUI() {
   const resDetalhe = isPreview
     ? "Prévia sem escala métrica"
     : [origem, origem === "Escala calibrada" ? laminaAtualData.calibracao?.equipamento : null].filter(Boolean).join(" · ");
+  const foto = cert?.fotoIndividual;
+  let objDetalhe = "Prévia estática (sem DZI)";
+  if (!isPreview) {
+    if (foto) {
+      const fw = Math.round(foto.larguraEfetiva);
+      const fh = Math.round(foto.alturaEfetiva);
+      const campoUm = cert?.campoFotoUm;
+      const campoTxt = campoUm
+        ? ` (${Math.round(campoUm.largura)} × ${Math.round(campoUm.altura)} µm)`
+        : "";
+      const tag = foto.ladoMenorEfetivo < 720
+        ? " · VGA"
+        : (foto.origem === "perfil" ? " · padrão" : "");
+      objDetalhe = `Campo 1 foto: ${fw}×${fh} px${campoTxt}${tag}`;
+    } else {
+      objDetalhe = "Captura em resolução nativa";
+    }
+  }
+
   // Cards da Seção Inferior
   const setTxt = (id, text) => {
     const el = document.getElementById(id);
     if (el) el.textContent = text;
   };
   setTxt("certObjValor", objTexto);
-  setTxt("certObjDetalhe", isPreview ? "Prévia estática (sem DZI)" : "Captura em resolução nativa");
+  setTxt("certObjDetalhe", objDetalhe);
   setTxt("certResValor", resTexto);
   setTxt("certResDetalhe", resDetalhe);
   setTxt("certAreaValor", areaTexto);
@@ -4311,6 +4432,8 @@ Object.assign(window.App, {
   calcularMagnificacaoOtica,
   formatarMagnificacaoOtica,
   getZoom4xRef,
+  getPixelNativeZoomRef,
+  getObjectiveAnchorZoomRef,
   calcularZoomParaMagnificacao,
   analisarProporcoesOpticasDzi,
   recalcularCertidaoOptica,
@@ -4348,6 +4471,8 @@ window.alterarZoom                  = alterarZoom;
 window.calcularMagnificacaoOtica     = calcularMagnificacaoOtica;
 window.formatarMagnificacaoOtica     = formatarMagnificacaoOtica;
 window.getZoom4xRef                 = getZoom4xRef;
+window.getPixelNativeZoomRef        = getPixelNativeZoomRef;
+window.getObjectiveAnchorZoomRef    = getObjectiveAnchorZoomRef;
 window.calcularZoomParaMagnificacao = calcularZoomParaMagnificacao;
 window.analisarProporcoesOpticasDzi  = analisarProporcoesOpticasDzi;
 window.recalcularCertidaoOptica     = recalcularCertidaoOptica;

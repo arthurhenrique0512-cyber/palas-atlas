@@ -13,8 +13,10 @@
       "altura": 1689,
       "tileSize": 256,
       "maxMagnification": 10,
-      "mpp": 0.625,
-      "metodoCalibracao": "referencia_biologica_hemacia_7.5um",
+      "mpp": 1.44,
+      "fotoLargura": 640,
+      "fotoAltura": 480,
+      "metodoCalibracao": "estimativa_vga_sensor_0.5x",
       "preview": "assets/histologia/esofago_tm_ct-preview.jpg"
     },
     {
@@ -28,8 +30,10 @@
       "altura": 4196,
       "tileSize": 256,
       "maxMagnification": 40,
-      "mpp": 0.156,
-      "metodoCalibracao": "referencia_biologica_hemacia_7.5um",
+      "mpp": 0.36,
+      "fotoLargura": 640,
+      "fotoAltura": 480,
+      "metodoCalibracao": "estimativa_vga_sensor_0.5x",
       "preview": "assets/histologia/esofago_tm_ct_40x-preview.jpg"
     },
     {
@@ -44,6 +48,8 @@
       "tileSize": 256,
       "maxMagnification": 40,
       "mpp": 0.156,
+      "fotoLargura": 1920,
+      "fotoAltura": 1080,
       "metodoCalibracao": "referencia_biologica_hemacia_7.5um",
       "preview": "assets/histologia/osso_maduro_desgaste_ct-preview.jpg"
     },
@@ -59,6 +65,8 @@
       "tileSize": 256,
       "maxMagnification": 10,
       "mpp": 0.625,
+      "fotoLargura": 1920,
+      "fotoAltura": 1080,
       "metodoCalibracao": "referencia_biologica_hemacia_7.5um",
       "preview": "assets/histologia/osso_maduro_desgaste_ct_2.0-preview.jpg"
     },
@@ -74,6 +82,8 @@
       "tileSize": 256,
       "maxMagnification": 40,
       "mpp": 0.156,
+      "fotoLargura": 1920,
+      "fotoAltura": 1080,
       "metodoCalibracao": "referencia_biologica_hemacia_7.5um",
       "preview": "assets/histologia/osso_maduro_desgaste_ct_3.0-preview.jpg"
     },
@@ -89,6 +99,8 @@
       "tileSize": 254,
       "maxMagnification": 40,
       "mpp": 0.156,
+      "fotoLargura": 1920,
+      "fotoAltura": 1080,
       "metodoCalibracao": "referencia_biologica_hemacia_7.5um",
       "preview": "assets/histologia/lamina-real1-preview.jpg"
     }

@@ -12,52 +12,113 @@ import {
 } from "./histology-catalog.js?v=20261206v1";
 
 const _externalScriptPromises = new Map();
-function loadExternalScript(src, integrity = "") {
+function loadExternalScript(src, integrity = "", isReady = null, timeoutMs = 6000) {
+  if (typeof isReady === "function" && isReady()) return Promise.resolve();
   if (_externalScriptPromises.has(src)) return _externalScriptPromises.get(src);
   const promise = new Promise((resolve, reject) => {
     const existing = Array.from(document.scripts || []).find((s) => s.src === src);
-    if (existing) {
-      if (existing.dataset.loaded === "true") {
+    let targetEl = existing;
+    let timer = null;
+    let settled = false;
+    let onLoad = null;
+    let onError = null;
+    let onWinLoad = null;
+
+    const cleanup = () => {
+      if (timer) {
+        clearTimeout(timer);
+        timer = null;
+      }
+      if (targetEl && onLoad) targetEl.removeEventListener("load", onLoad);
+      if (targetEl && onError) targetEl.removeEventListener("error", onError);
+      if (onWinLoad) window.removeEventListener("load", onWinLoad);
+    };
+
+    const finish = (ok, err) => {
+      if (settled) return;
+      settled = true;
+      cleanup();
+      if (ok) {
+        if (targetEl) targetEl.dataset.loaded = "true";
         resolve();
+      } else {
+        _externalScriptPromises.delete(src);
+        reject(err || new Error(`Falha ao carregar ${src}`));
+      }
+    };
+
+    if (existing) {
+      if (existing.dataset.loaded === "true" || (typeof isReady === "function" && isReady())) {
+        finish(true);
         return;
       }
-      existing.addEventListener("load", () => resolve(), { once: true });
-      existing.addEventListener("error", () => reject(new Error(`Falha ao carregar ${src}`)), { once: true });
+      if (document.readyState === "complete") {
+        if (typeof isReady === "function" && isReady()) finish(true);
+        else finish(false, new Error(`Falha ao carregar ${src}`));
+        return;
+      }
+      onLoad = () => finish(true);
+      onError = () => finish(false, new Error(`Falha ao carregar ${src}`));
+      onWinLoad = () => {
+        if (existing.dataset.loaded === "true" || (typeof isReady === "function" && isReady())) {
+          finish(true);
+        } else {
+          finish(false, new Error(`Falha ao carregar ${src}`));
+        }
+      };
+      existing.addEventListener("load", onLoad, { once: true });
+      existing.addEventListener("error", onError, { once: true });
+      window.addEventListener("load", onWinLoad, { once: true });
+      timer = setTimeout(() => {
+        if (typeof isReady === "function" && isReady()) finish(true);
+        else finish(false, new Error(`Timeout ao carregar ${src}`));
+      }, timeoutMs);
       return;
     }
+
     const script = document.createElement("script");
+    targetEl = script;
     script.src = src;
     script.async = true;
     if (integrity) {
       script.integrity = integrity;
       script.crossOrigin = "anonymous";
     }
-    script.onload = () => {
-      script.dataset.loaded = "true";
-      resolve();
-    };
-    script.onerror = () => reject(new Error(`Falha ao carregar ${src}`));
+    onLoad = () => finish(true);
+    onError = () => finish(false, new Error(`Falha ao carregar ${src}`));
+    script.addEventListener("load", onLoad, { once: true });
+    script.addEventListener("error", onError, { once: true });
+    timer = setTimeout(() => {
+      if (typeof isReady === "function" && isReady()) finish(true);
+      else finish(false, new Error(`Timeout ao carregar ${src}`));
+    }, timeoutMs);
     document.head.appendChild(script);
   });
   _externalScriptPromises.set(src, promise);
   return promise;
 }
 
+const OSD_SCRIPT_URL = "https://cdnjs.cloudflare.com/ajax/libs/openseadragon/4.1.0/openseadragon.min.js";
+const OSD_SCRIPT_SRI = "sha384-4BsIv4BUV37POdA1NZ6UcVAsFk96MQXmFLog7pWs+JP+a8k2XjilfManEVdWDxTe";
+const SCALEBAR_SCRIPT_URL = "https://cdn.jsdelivr.net/gh/usnistgov/OpenSeadragonScalebar@e30716c06939e1dbccaeba7472ba1b98a1f047da/openseadragon-scalebar.js";
+const SCALEBAR_SCRIPT_SRI = "sha384-YYQLpFEducqCJ56VBYs7OkD3YHPPdvGqv/90pylgbWFd5FNnYfgVBXlHTRP0h3Ru";
+
 let _openSeadragonPromise = null;
 function garantirOpenSeadragon() {
-  if (typeof window !== "undefined" && typeof window.OpenSeadragon === "function") {
+  const hasOsd = () => typeof window !== "undefined" && typeof window.OpenSeadragon === "function";
+  const hasScalebar = () => typeof window !== "undefined" && typeof window.OpenSeadragon?.Viewer?.prototype?.scalebar === "function";
+  if (hasOsd() && hasScalebar()) {
     return Promise.resolve();
   }
   if (!_openSeadragonPromise) {
-    _openSeadragonPromise = loadExternalScript(
-      "https://cdnjs.cloudflare.com/ajax/libs/openseadragon/4.1.0/openseadragon.min.js",
-      "sha384-4BsIv4BUV37POdA1NZ6UcVAsFk96MQXmFLog7pWs+JP+a8k2XjilfManEVdWDxTe"
-    ).then(() =>
-      loadExternalScript(
-        "https://cdn.jsdelivr.net/gh/usnistgov/OpenSeadragonScalebar@e30716c06939e1dbccaeba7472ba1b98a1f047da/openseadragon-scalebar.js",
-        "sha384-YYQLpFEducqCJ56VBYs7OkD3YHPPdvGqv/90pylgbWFd5FNnYfgVBXlHTRP0h3Ru"
+    _openSeadragonPromise = loadExternalScript(OSD_SCRIPT_URL, OSD_SCRIPT_SRI, hasOsd)
+      .then(() =>
+        loadExternalScript(SCALEBAR_SCRIPT_URL, SCALEBAR_SCRIPT_SRI, hasScalebar).catch(() => {})
       )
-    );
+      .catch((err) => {
+        _openSeadragonPromise = null;
+        throw err;
+      });
   }
   return _openSeadragonPromise;
 }
@@ -65,13 +126,11 @@ function garantirOpenSeadragon() {
 // Lazy loading sob demanda do dashboard-engine para otimizar o bundle do aluno
 let _dashboardEnginePromise = null;
 function carregarDashboardEngine() {
+  garantirOpenSeadragon().catch((err) => {
+    console.warn("[Palas Atlas] OpenSeadragon indisponível:", err);
+  });
   if (!_dashboardEnginePromise) {
-    _dashboardEnginePromise = Promise.all([
-      garantirOpenSeadragon().catch((err) => {
-        console.warn("[Palas Atlas] OpenSeadragon indisponível:", err);
-      }),
-      import("./dashboard-engine.js?v=20261203")
-    ]).then(([, mod]) => mod);
+    _dashboardEnginePromise = import("./dashboard-engine.js?v=20261207");
   }
   return _dashboardEnginePromise;
 }
@@ -540,7 +599,8 @@ Object.assign(window.App, {
   abrirModalAjuda,
   fecharModalAjuda,
   navegarPara,
-  voltarGlobal
+  voltarGlobal,
+  garantirOpenSeadragon
 });
 window.toggleDashboard = toggleDashboard;
 

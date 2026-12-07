@@ -26,6 +26,12 @@
 /** Objetivas comerciais reconhecidas pelo sistema. */
 export const OBJETIVAS_PADRAO = [2, 4, 10, 20, 40, 60, 100];
 
+/** Dimensões padrão de 1 foto individual da bancada (Full HD 16:9). */
+export const FOTO_PADRAO_BANCADA = { largura: 1920, altura: 1080 };
+
+/** Limite máximo de ampliação CSS sobre pixels da imagem (evita pixelação excessiva em telas 4K ou capturas VGA). */
+export const FATOR_UPSCALE_MAXIMO_TELA = 2.0;
+
 /**
  * Faixas plausíveis de MPP (µm/pixel) na resolução nativa de cada objetiva,
  * cobrindo sensores de 1,4–6,5 µm com adaptadores C-mount de 0,35x a 1,0x.
@@ -162,6 +168,103 @@ export function mppDentroDaFaixa(objetiva, mpp) {
 }
 
 /**
+ * Resolve as dimensões efetivas (px no espaço DZI) de 1 foto individual capturada.
+ * Prioridade: manifesto (.optics.json) > documento da lâmina > perfil padrão da bancada.
+ */
+export function resolverDimensoesFotoEfetivas({ lamina = {}, manifesto = null, perfil = null, fatorReducao = 1 } = {}) {
+  const m = manifesto || {};
+  const cap = lamina?.capturaOptica || {};
+  let larguraOriginal = null;
+  let alturaOriginal = null;
+  let origem = null;
+
+  if (numeroPositivo(m.fotoLargura) && numeroPositivo(m.fotoAltura)) {
+    larguraOriginal = Number(m.fotoLargura);
+    alturaOriginal = Number(m.fotoAltura);
+    origem = "manifesto";
+  } else if (numeroPositivo(lamina?.fotoLargura) && numeroPositivo(lamina?.fotoAltura)) {
+    larguraOriginal = Number(lamina.fotoLargura);
+    alturaOriginal = Number(lamina.fotoAltura);
+    origem = "lamina";
+  } else if (numeroPositivo(cap.fotoLargura) && numeroPositivo(cap.fotoAltura)) {
+    larguraOriginal = Number(cap.fotoLargura);
+    alturaOriginal = Number(cap.fotoAltura);
+    origem = "lamina";
+  } else if (numeroPositivo(perfil?.fotoLargura) && numeroPositivo(perfil?.fotoAltura)) {
+    larguraOriginal = Number(perfil.fotoLargura);
+    alturaOriginal = Number(perfil.fotoAltura);
+    origem = "perfil";
+  }
+
+  if (!larguraOriginal || !alturaOriginal) return null;
+
+  const f = Math.min(1, numeroPositivo(fatorReducao) || 1);
+  const larguraEfetiva = larguraOriginal * f;
+  const alturaEfetiva = alturaOriginal * f;
+  return {
+    larguraOriginal,
+    alturaOriginal,
+    larguraEfetiva,
+    alturaEfetiva,
+    ladoMenorEfetivo: Math.min(larguraEfetiva, alturaEfetiva),
+    ladoMaiorEfetivo: Math.max(larguraEfetiva, alturaEfetiva),
+    fatorReducao: f,
+    origem
+  };
+}
+
+/**
+ * Calcula a escala de imagem (CSS px / DZI px) na objetiva máxima, encaixando o
+ * lado menor de 1 foto individual no lado menor do palco do visualizador.
+ */
+export function calcularEscalaAncoraFoto({
+  containerLargura,
+  containerAltura,
+  fotoLargura,
+  fotoAltura,
+  maxUpscale = FATOR_UPSCALE_MAXIMO_TELA
+} = {}) {
+  const cw = numeroPositivo(containerLargura);
+  const ch = numeroPositivo(containerAltura);
+  const fw = numeroPositivo(fotoLargura);
+  const fh = numeroPositivo(fotoAltura);
+  if (!cw || !ch || !fw || !fh) return null;
+
+  const escalaBruta = Math.min(cw, ch) / Math.min(fw, fh);
+  const cap = numeroPositivo(maxUpscale) || FATOR_UPSCALE_MAXIMO_TELA;
+  const escala = Math.min(cap, escalaBruta);
+  return {
+    escala,
+    escalaBruta,
+    limitadaPorTeto: escalaBruta > cap,
+    upscalingTela: escala > 1.005
+  };
+}
+
+/**
+ * Converte o zoom pixel 1:1 (imageToViewportZoom(1)) no zoom âncora da objetiva máxima.
+ */
+export function calcularZoomAncoraFoto({
+  zoomPixelNativo,
+  containerLargura,
+  containerAltura,
+  fotoLargura,
+  fotoAltura,
+  maxUpscale = FATOR_UPSCALE_MAXIMO_TELA
+} = {}) {
+  const zn = numeroPositivo(zoomPixelNativo);
+  if (!zn) return null;
+  const res = calcularEscalaAncoraFoto({
+    containerLargura,
+    containerAltura,
+    fotoLargura,
+    fotoAltura,
+    maxUpscale
+  });
+  return res ? zn * res.escala : zn;
+}
+
+/**
  * Emite a Certidão Óptica de uma lâmina.
  *
  * @param {Object} params
@@ -212,7 +315,7 @@ export function emitirCertidaoOptica({ lamina = {}, manifesto = null, perfil = n
   // 3. Fator de redução entre costura e DZI
   const dziLargura = numeroPositivo(dimensoesDzi?.largura) || numeroPositivo(m.dziLargura);
   const dziAltura  = numeroPositivo(dimensoesDzi?.altura)  || numeroPositivo(m.dziAltura);
-  const fatorManifesto = numeroPositivo(m.fatorReducao);
+  const fatorManifesto = numeroPositivo(m.fatorReducao) || numeroPositivo(lamina?.fatorReducao);
   let fatorReducao = fatorManifesto || 1;
   if (numeroPositivo(m.costuraLargura) && dziLargura) {
     const fatorPorDimensoes = calcularFatorReducao({
@@ -290,13 +393,36 @@ export function emitirCertidaoOptica({ lamina = {}, manifesto = null, perfil = n
     });
   }
 
-  // 7. Dimensão física da lâmina digitalizada
+  // 7. Dimensão física da lâmina digitalizada e âncora de 1 foto individual
   let dimensaoFisicaMm = null;
   if (mppEfetivo && dziLargura && dziAltura) {
     dimensaoFisicaMm = {
       largura: (dziLargura * mppEfetivo) / 1000,
       altura: (dziAltura * mppEfetivo) / 1000
     };
+  }
+
+  const fotoIndividual = resolverDimensoesFotoEfetivas({ lamina, manifesto, perfil, fatorReducao });
+  const campoFotoUm = (fotoIndividual && mppEfetivo)
+    ? {
+        largura: fotoIndividual.larguraEfetiva * mppEfetivo,
+        altura: fotoIndividual.alturaEfetiva * mppEfetivo
+      }
+    : null;
+
+  if (!fotoIndividual || fotoIndividual.origem === "perfil") {
+    alertas.push({
+      nivel: "info",
+      codigo: "foto_individual_padrao",
+      mensagem: "Dimensão de 1 foto individual não declarada na lâmina; usando referência padrão da bancada."
+    });
+  }
+  if (fotoIndividual && fotoIndividual.ladoMenorEfetivo < 720) {
+    alertas.push({
+      nivel: "aviso",
+      codigo: "captura_baixa_resolucao",
+      mensagem: `Captura individual em baixa resolução (${Math.round(fotoIndividual.larguraEfetiva)}×${Math.round(fotoIndividual.alturaEfetiva)} px). O aumento máximo usa reescalonamento compensado para preservar a escala histológica.`
+    });
   }
 
   return {
@@ -310,6 +436,8 @@ export function emitirCertidaoOptica({ lamina = {}, manifesto = null, perfil = n
     alertas,
     grade,
     dimensaoFisicaMm,
+    fotoIndividual,
+    campoFotoUm,
     perfilOptico: m.perfilOptico || lamina.perfilOptico || null,
     emitidaEm: new Date().toISOString()
   };
@@ -340,7 +468,8 @@ export function calcularZoomParaAmpliacao(ampliacao, ampliacaoMaxima, zoomNativo
 
 /**
  * Largura real (µm) do campo exibido na tela.
- * Em zoom nativo, 1 px de tela mostra 1 px de imagem (MPP efetivo).
+ * IMPORTANTE: `zoomNativo` deve ser o zoom pixel 1:1 (`imageToViewportZoom(1)`),
+ * onde 1 px de tela mostra 1 px de imagem (MPP efetivo), e não o zoom âncora da foto.
  */
 export function calcularCampoDeVisaoUm(larguraTelaPx, zoomAtual, zoomNativo, mppEfetivo) {
   const w = numeroPositivo(larguraTelaPx);

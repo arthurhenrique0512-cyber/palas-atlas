@@ -4,16 +4,46 @@ const fs = require('fs');
 
 /**
  * Converte qualquer imagem (TIF, PNG, JPG) para Pirâmide Deep Zoom (DZI)
- * Uso: node scripts/generate_dzi.js <caminho-da-imagem> [nome-da-lamina] [diretorio-saida]
+ * Uso: node scripts/generate_dzi.js <caminho-da-imagem> [nome-da-lamina] [diretorio-saida] [--obj 40] [--foto 1920x1080] [--mpp 0.156]
  */
+function parseCliArgs(rawArgs) {
+  const positional = [];
+  const opts = { obj: null, fotoLargura: 1920, fotoAltura: 1080, mpp: null };
+  for (let i = 0; i < rawArgs.length; i++) {
+    const token = rawArgs[i];
+    if (token === '--obj' && rawArgs[i + 1]) {
+      const v = Number(rawArgs[++i]);
+      if (Number.isFinite(v) && v > 0) opts.obj = v;
+    } else if (token.startsWith('--obj=')) {
+      const v = Number(token.slice(6));
+      if (Number.isFinite(v) && v > 0) opts.obj = v;
+    } else if (token === '--foto' && rawArgs[i + 1]) {
+      const m = String(rawArgs[++i]).match(/^(\d+)\s*[x×]\s*(\d+)$/i);
+      if (m) { opts.fotoLargura = parseInt(m[1], 10); opts.fotoAltura = parseInt(m[2], 10); }
+    } else if (token.startsWith('--foto=')) {
+      const m = token.slice(7).match(/^(\d+)\s*[x×]\s*(\d+)$/i);
+      if (m) { opts.fotoLargura = parseInt(m[1], 10); opts.fotoAltura = parseInt(m[2], 10); }
+    } else if (token === '--mpp' && rawArgs[i + 1]) {
+      const v = Number(rawArgs[++i]);
+      if (Number.isFinite(v) && v > 0) opts.mpp = v;
+    } else if (token.startsWith('--mpp=')) {
+      const v = Number(token.slice(6));
+      if (Number.isFinite(v) && v > 0) opts.mpp = v;
+    } else if (!token.startsWith('--')) {
+      positional.push(token);
+    }
+  }
+  return { positional, opts };
+}
+
 async function generateDZI() {
-  const args = process.argv.slice(2);
+  const { positional: args, opts } = parseCliArgs(process.argv.slice(2));
   if (args.length === 0) {
     console.log(`
-Uso: node scripts/generate_dzi.js <caminho-da-imagem> [nome-slug] [diretorio-saida]
+Uso: node scripts/generate_dzi.js <caminho-da-imagem> [nome-slug] [diretorio-saida] [--obj 40] [--foto 1920x1080] [--mpp 0.156]
 
 Exemplo:
-  node scripts/generate_dzi.js ./minha_foto_costurada.tif cortex-cerebral assets/histologia
+  node scripts/generate_dzi.js ./minha_foto_costurada.tif cortex-cerebral assets/histologia --obj 40 --foto 1920x1080
     `);
     process.exit(1);
   }
@@ -88,10 +118,27 @@ Exemplo:
   console.log(`\nCaminho pronto para registrar no CMS:`);
   console.log(`assets/histologia/${baseName}.dzi`);
 
-  // Atualiza o manifesto de assets automaticamente
+  // Atualiza o manifesto de assets automaticamente e aplica os parâmetros ópticos informados
   try {
     const { execSync } = require('child_process');
     execSync(`node "${path.join(__dirname, 'scan_assets.js')}"`, { stdio: 'inherit' });
+    const manifestPath = path.resolve(__dirname, '../assets/histologia/manifest.json');
+    if (fs.existsSync(manifestPath)) {
+      const manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
+      const entry = (manifest.assets || []).find(a => a.id === baseName);
+      if (entry) {
+        if (opts.obj) entry.maxMagnification = opts.obj;
+        entry.fotoLargura = opts.fotoLargura;
+        entry.fotoAltura = opts.fotoAltura;
+        if (opts.mpp) {
+          entry.mpp = opts.mpp;
+        } else if (opts.obj) {
+          const fatorVga = (opts.fotoLargura === 640 && opts.fotoAltura === 480) ? (1080 / 480) : 1;
+          entry.mpp = Number(((6.24 * fatorVga) / opts.obj).toFixed(3));
+        }
+        fs.writeFileSync(manifestPath, JSON.stringify(manifest, null, 2), 'utf8');
+      }
+    }
   } catch (e) {}
 }
 

@@ -9,7 +9,7 @@
  * (como coloração genérica "Outra" ou thumbnail DZI) de lâminas já confirmadas
  * como ativas no Firestore — jamais como catálogo paralelo de fallback.
  */
-import { captureImagePath, normalizeImagePath, arquivoDaPrevia, imagemDoDocumento } from "./slide-capture.js?v=20261203";
+import { captureImagePath, normalizeImagePath, arquivoDaPrevia, imagemDoDocumento } from "./slide-capture.js?v=20261207";
 import { db } from "./firebase-config.js";
 
 const KNOWN_SLIDE_HINTS = {

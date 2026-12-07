@@ -528,7 +528,7 @@
                 </li>
                 <li class="flex items-center justify-between gap-2">
                   <span class="text-slate-600">Objetivas disponíveis</span>
-                  <kbd class="palas-mono-tech px-2 py-0.5 rounded bg-slate-100 text-[10px] text-slate-800 border border-slate-200">1 &ndash; 5</kbd>
+                  <kbd class="palas-mono-tech px-2 py-0.5 rounded bg-slate-100 text-[10px] text-slate-800 border border-slate-200">1 &ndash; 6</kbd>
                 </li>
                 <li class="flex items-center justify-between gap-2">
                   <span class="text-slate-600">Enquadramento inicial</span>
@@ -913,6 +913,12 @@
           >10x</button>
           <button
             type="button"
+            onclick="window.trocarLente(20, this)"
+            class="lens-btn palas-mono-tech text-slate-600 hover:text-slate-900 hover:bg-slate-100 active:bg-slate-200 font-medium px-2.5 sm:px-3 py-1.5 lg:py-1 rounded-xl text-xs transition-all cursor-pointer touch-manipulation min-w-[40px] min-h-[36px] lg:min-w-0 lg:min-h-0 flex items-center justify-center shrink-0"
+            data-mag="20"
+          >20x</button>
+          <button
+            type="button"
             onclick="window.trocarLente(40, this)"
             class="lens-btn palas-mono-tech text-slate-600 hover:text-slate-900 hover:bg-slate-100 active:bg-slate-200 font-medium px-2.5 sm:px-3 py-1.5 lg:py-1 rounded-xl text-xs transition-all cursor-pointer touch-manipulation min-w-[40px] min-h-[36px] lg:min-w-0 lg:min-h-0 flex items-center justify-center shrink-0"
             data-mag="40"
@@ -950,9 +956,9 @@
             type="button"
             onclick="window.osdViewerAction('home')"
             class="palas-mono-tech min-h-[36px] lg:min-h-0 px-2.5 py-1 flex items-center justify-center rounded-xl text-slate-700 hover:text-[#0f766e] hover:bg-slate-100 active:bg-slate-200 transition-all text-xs lg:text-[10.5px] tracking-wider uppercase font-semibold cursor-pointer touch-manipulation shrink-0"
-            title="Enquadramento geral (R)"
-            aria-label="Enquadramento geral 1 para 1"
-          >1:1</button>
+            title="Enquadramento geral 4x (R)"
+            aria-label="Enquadramento geral 4x"
+          >Geral</button>
 
           <div class="hidden sm:block w-px h-5 lg:h-4 bg-slate-200 shrink-0"></div>
 
@@ -1228,6 +1234,6 @@
   </footer>
 
   <script type="module" src="js/slide-security.js?v=20261203"></script>
-  <script type="module" src="js/microscope-engine.js?v=20261203"></script>
+  <script type="module" src="js/microscope-engine.js?v=20261207"></script>
 </body>
 </html>

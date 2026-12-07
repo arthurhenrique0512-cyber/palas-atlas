@@ -1534,6 +1534,24 @@
               <label>Distância conhecida (µm) <input id="calibrationUm" type="number" min="0" step="any" class="w-full border rounded-lg p-2"></label>
               <label>Distância na imagem (px) <input id="calibrationPx" type="number" min="0" step="any" class="w-full border rounded-lg p-2"></label>
             </div>
+            <div class="pt-2 border-t border-slate-200 space-y-2">
+              <label for="calibrationPhotoPreset" class="block">Resolução de 1 foto individual (âncora das objetivas)</label>
+              <select id="calibrationPhotoPreset" class="w-full border rounded-lg p-2">
+                <option value="1920x1080" selected>1920 × 1080 px (Full HD — Padrão)</option>
+                <option value="640x480">640 × 480 px (VGA)</option>
+                <option value="1280x720">1280 × 720 px (HD 720p)</option>
+                <option value="2592x1944">2592 × 1944 px (5 MP)</option>
+                <option value="custom">Personalizada (px)</option>
+              </select>
+              <div id="calibrationPhotoCustom" hidden class="grid grid-cols-2 gap-2">
+                <label class="block text-xs text-slate-600">Largura (px)
+                  <input id="calibrationPhotoW" type="number" min="100" step="1" class="w-full border rounded-lg p-2 mt-1">
+                </label>
+                <label class="block text-xs text-slate-600">Altura (px)
+                  <input id="calibrationPhotoH" type="number" min="100" step="1" class="w-full border rounded-lg p-2 mt-1">
+                </label>
+              </div>
+            </div>
           </fieldset>
 
           <!-- SEÇÃO C: DESCRIÇÃO HISTOPATOLÓGICA COM VÍNCULO DE PINOS -->
@@ -2156,7 +2174,7 @@
   
   <!-- Módulos JS Locais com Cache Busting -->
   <script type="module" src="js/slide-security.js?v=20261203"></script>
-  <script type="module" src="js/main.js?v=20261206v1"></script>
+  <script type="module" src="js/main.js?v=20261207"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/openseadragon/4.1.0/openseadragon.min.js" integrity="sha384-4BsIv4BUV37POdA1NZ6UcVAsFk96MQXmFLog7pWs+JP+a8k2XjilfManEVdWDxTe" crossorigin="anonymous" defer fetchpriority="low"></script>
   <script src="https://cdn.jsdelivr.net/gh/usnistgov/OpenSeadragonScalebar@e30716c06939e1dbccaeba7472ba1b98a1f047da/openseadragon-scalebar.js" integrity="sha384-YYQLpFEducqCJ56VBYs7OkD3YHPPdvGqv/90pylgbWFd5FNnYfgVBXlHTRP0h3Ru" crossorigin="anonymous" defer fetchpriority="low"></script>
   <!-- COOKIE CONSENT BANNER (BARRA DISCRETA) -->

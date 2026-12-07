@@ -55,6 +55,10 @@ exports.handler = async function(event) {
       id: item.id,
       nome: item.nome,
       tipo: item.tipo,
+      largura: item.largura || 0,
+      altura: item.altura || 0,
+      fotoLargura: item.fotoLargura || null,
+      fotoAltura: item.fotoAltura || null,
       maxMagnification: item.maxMagnification || 40,
       caminho: item.caminho || item.url,
       preview: item.preview && (curator || published.has(path.basename(String(item.preview)))) ? item.preview : null

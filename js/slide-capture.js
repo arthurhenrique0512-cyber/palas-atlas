@@ -1,4 +1,4 @@
-import { escalaCadastradaValida } from './optics-calibration.js?v=20261203';
+import { escalaCadastradaValida } from './optics-calibration.js?v=20261207';
 
 // O CMS também aceita o nome do arquivo sem o diretório de histologia.
 export function normalizeImagePath(raw) {
@@ -33,6 +33,7 @@ export function applyCaptureData(target, slide) {
   const legacyPreview = legacyDzi && legacyDzi !== imagePath && /\.dzi(?:[?#]|$)/i.test(legacyDzi)
     ? legacyDzi.replace(/\.dzi(?:[?#].*)?$/i, '-preview.jpg') : '';
   const captureFields = ['maxMagnification', 'objetivaCaptura', 'mpp', 'calibracao', 'metodoCalibracao',
+    'fotoLargura', 'fotoAltura', 'fatorReducao',
     'perfilOptico', 'opticsUrl', 'previewImage', 'thumbnailUrl', 'defaultCenter', 'pinos', 'questoes'];
   for (const field of captureFields) {
     const preview = ['previewImage', 'thumbnailUrl'].includes(field) && arquivoDaPrevia(slide[field]);

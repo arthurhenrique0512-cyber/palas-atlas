@@ -16,8 +16,8 @@
 
 import { saveSlide, watchSlideSync } from "./editor-sync.js?v=20261203";
 import { requireCuratorSession } from "./curator.js?v=20261203";
-import { populateCalibration, readCalibration } from "./editor-calibration.js?v=20261203";
-import { captureImagePath, normalizeImagePath, imagemParaVisor } from "./slide-capture.js?v=20261203";
+import { populateCalibration, readCalibration, setPhotoDimensions } from "./editor-calibration.js?v=20261207";
+import { captureImagePath, normalizeImagePath, imagemParaVisor } from "./slide-capture.js?v=20261207";
 import { db } from "./firebase-config.js";
 import { getState, setFrenteAtiva } from "./state.js";
 import { sanitizarHTMLDescricao, removerConteudoPerigoso, escaparHTML } from "./sanitizer.js";
@@ -47,6 +47,8 @@ let filtroStatusAtual = "todos";
 let _unsubDashboardAcervo = null;
 let _cmsAuthUnsub = null;
 let stopSync = null;
+let _acervoCarregado = false;
+let _acervoErro = null;
 let _editorAutoLoadTimer = null;
 let _editorTrackers = [];
 let moduloEmEdicaoId = null;
@@ -141,6 +143,10 @@ export function alternarTopicoCms(topico) {
   if (topico === "acervo" || topico === "laminas") {
     if (contAcervo) contAcervo.classList.remove("hidden");
     if (btnAcervo) btnAcervo.className = clsAtivo;
+    if (getAuthenticatedUser() && !_unsubDashboardAcervo) {
+      if (!_cmsAuthUnsub) inicializarPainelCms();
+      else conectarAcervoCmsFirestore();
+    }
     renderizarTabelaAcervo();
   } else if (topico === "modulos" || topico === "resumo") {
     if (contModulos) contModulos.classList.remove("hidden");
@@ -300,6 +306,16 @@ export function onAssetSelecionado(caminho) {
     if (nomeInput && (!laminaEmEdicaoId || !nomeInput.value.trim())) {
       nomeInput.value = asset.nome;
     }
+    if (!laminaEmEdicaoId && asset.maxMagnification) {
+      const maxMagSelect = document.getElementById("dashMaxMagnification");
+      if (maxMagSelect) {
+        maxMagSelect.value = String(asset.maxMagnification);
+        populateCalibration(acervoFirestoreCache);
+      }
+    }
+    if (asset.fotoLargura > 0 && asset.fotoAltura > 0) {
+      setPhotoDimensions(asset.fotoLargura, asset.fotoAltura);
+    }
   }
 
   carregarImagemNoEditor(caminho, isDzi, false);
@@ -395,17 +411,21 @@ export function onAtualizarRaioCirculo(val) {
 }
 
 function conectarAcervoCmsFirestore() {
-  if (typeof db === "undefined" || !db) return;
+  if (typeof db === "undefined" || !db) {
+    _acervoCarregado = true;
+    _acervoErro = "SDK do Cloud Firestore indisponível.";
+    renderizarTabelaAcervo();
+    return;
+  }
   if (!getAuthenticatedUser()) {
     if (typeof _unsubDashboardAcervo === "function") {
       try { _unsubDashboardAcervo(); } catch (e) {}
       _unsubDashboardAcervo = null;
     }
     acervoFirestoreCache = [];
-    const tbody = document.getElementById("tabelaAcervoCms");
-    if (tbody) {
-      tbody.innerHTML = `<tr><td colspan="7" class="py-10 text-center text-xs font-mono text-slate-400 italic">Faça login administrativo para sincronizar e gerenciar o acervo.</td></tr>`;
-    }
+    _acervoCarregado = false;
+    _acervoErro = null;
+    renderizarTabelaAcervo();
     return;
   }
 
@@ -413,8 +433,13 @@ function conectarAcervoCmsFirestore() {
     try { _unsubDashboardAcervo(); } catch (e) {}
     _unsubDashboardAcervo = null;
   }
+  _acervoCarregado = false;
+  _acervoErro = null;
+  renderizarTabelaAcervo();
   _unsubDashboardAcervo = db.collection("laminas").onSnapshot(
     (snapshot) => {
+      _acervoCarregado = true;
+      _acervoErro = null;
       acervoFirestoreCache = [];
       snapshot.forEach((doc) => {
         acervoFirestoreCache.push({ ...doc.data(), id: doc.id });
@@ -424,10 +449,9 @@ function conectarAcervoCmsFirestore() {
     },
     (err) => {
       console.error("[Cloud Firestore] Erro ao sincronizar laminas em tempo real:", err);
-      const tbody = document.getElementById("tabelaAcervoCms");
-      if (tbody) {
-        tbody.innerHTML = `<tr><td colspan="7" class="py-8 text-center text-xs font-mono text-rose-500">Falha ao ler laminas do Cloud Firestore. Verifique permissões da conta administrativa.</td></tr>`;
-      }
+      _acervoCarregado = true;
+      _acervoErro = err?.code || err?.message || "Erro desconhecido";
+      renderizarTabelaAcervo();
     }
   );
 }
@@ -446,6 +470,9 @@ export function inicializarPainelCms() {
   populateCalibration(acervoFirestoreCache);
   const refreshScale = () => {
     document.getElementById("calibrationReference").hidden = document.getElementById("calibrationMode").value !== "measure";
+    const presetEl = document.getElementById("calibrationPhotoPreset");
+    const customBox = document.getElementById("calibrationPhotoCustom");
+    if (presetEl && customBox) customBox.hidden = presetEl.value !== "custom";
     atualizarCardAnaliseOpticaCms(viewerInstance?.world?.getItemAt(0), Number(document.getElementById("dashMaxMagnification").value));
   };
   const dashCalEl = document.getElementById("dashCalibration");
@@ -547,8 +574,20 @@ export function renderizarTabelaAcervo() {
     });
   }
 
+  if (!getAuthenticatedUser()) {
+    tbody.innerHTML = `<tr><td colspan="7" class="py-12 text-center text-xs font-mono text-slate-400 italic">Faça login administrativo para sincronizar e gerenciar o acervo.</td></tr>`;
+    return;
+  }
+  if (_acervoErro) {
+    tbody.innerHTML = `<tr><td colspan="7" class="py-10 text-center text-xs font-mono text-rose-500"><div>Falha ao ler lâminas do Cloud Firestore (${escaparHTML(String(_acervoErro))}). Verifique permissões da conta administrativa ou a conexão.</div><button type="button" onclick="window.App.reconectarAcervoCms()" class="mt-2 inline-flex items-center px-3 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-medium cursor-pointer">Tentar novamente</button></td></tr>`;
+    return;
+  }
+  if (!_acervoCarregado) {
+    tbody.innerHTML = `<tr><td colspan="7" class="py-10 text-center text-xs font-mono text-slate-400">Conectando ao Google Cloud Firestore e sincronizando lâminas...</td></tr>`;
+    return;
+  }
   if (acervoFirestoreCache.length === 0) {
-    tbody.innerHTML = `<tr><td colspan="7" class="py-12 text-center text-xs font-mono text-slate-400 italic">${getAuthenticatedUser() ? "Nenhum registro encontrado no Cloud Firestore. Cadastre sua primeira lâmina na Aba 1 (Editor &amp; Cadastro)." : "Faça login administrativo para sincronizar e gerenciar o acervo."}</td></tr>`;
+    tbody.innerHTML = `<tr><td colspan="7" class="py-12 text-center text-xs font-mono text-slate-400 italic">Nenhum registro encontrado no Cloud Firestore. Cadastre sua primeira lâmina na Aba 1 (Editor &amp; Cadastro).</td></tr>`;
     return;
   }
   const listaFiltrada = acervoFirestoreCache.filter((lamina) => {
@@ -855,6 +894,10 @@ export async function carregarImagemNoEditor(urlParam, isDziParam, isAutoLoad) {
     catch (error) { alert(error.message); return; }
     if (imagemDasMarcacoes !== url) return;
   }
+  if (typeof window.OpenSeadragon !== "function" && typeof window.App?.garantirOpenSeadragon === "function") {
+    try { await window.App.garantirOpenSeadragon(); } catch (e) {}
+    if (imagemDasMarcacoes !== url) return;
+  }
   if (typeof window.OpenSeadragon !== "function") { console.error("[Palas Atlas CMS] Biblioteca OpenSeadragon nao carregada."); return; }
 
 
@@ -892,17 +935,19 @@ export async function carregarImagemNoEditor(urlParam, isDziParam, isAutoLoad) {
 
   const initialMaxMag = Number(document.getElementById("dashMaxMagnification")?.value) || 40;
   const initialMpp = (40 / initialMaxMag) * 0.156;
-  viewerInstance.scalebar({
-    type: window.OpenSeadragon.ScalebarType.MICROSCOPE,
-    location: window.OpenSeadragon.ScalebarLocation.BOTTOM_LEFT,
-    pixelsPerMeter: Math.round(1e6 / initialMpp),
-    color: "#f8fafc",
-    backgroundColor: "rgba(23, 23, 23, 0.85)",
-    fontFamily: "sans-serif",
-    barThickness: 2,
-    xOffset: 24,
-    yOffset: 24
-  });
+  if (typeof viewerInstance.scalebar === "function") {
+    viewerInstance.scalebar({
+      type: window.OpenSeadragon.ScalebarType.MICROSCOPE,
+      location: window.OpenSeadragon.ScalebarLocation.BOTTOM_LEFT,
+      pixelsPerMeter: Math.round(1e6 / initialMpp),
+      color: "#f8fafc",
+      backgroundColor: "rgba(23, 23, 23, 0.85)",
+      fontFamily: "sans-serif",
+      barThickness: 2,
+      xOffset: 24,
+      yOffset: 24
+    });
+  }
   viewerInstance.addHandler("open-failed", (event) => {
     console.error("[Palas Atlas CMS] Erro ao carregar imagem no OpenSeadragon:", event);
     alert(`O sistema nao localizou o arquivo "${url}". Verifique se o arquivo existe no servidor.`);
@@ -1049,7 +1094,10 @@ export function atualizarCardAnaliseOpticaCms(item, maxMagNominal) {
       pixelsPerMeter: calibration ? 1e6 / calibration.mpp : 0 });
   }
   const summaryEl = document.getElementById("dashDziLineSummary");
-  if (summaryEl) summaryEl.textContent = `${w} × ${h} px • ${maxMag}x (${mppCalculado} µm/px)`;
+  const fotoTexto = calibration?.fotoLargura && calibration?.fotoAltura
+    ? ` • 1 foto ${calibration.fotoLargura}×${calibration.fotoAltura}`
+    : "";
+  if (summaryEl) summaryEl.textContent = `${w} × ${h} px • ${maxMag}x (${mppCalculado} µm/px)${fotoTexto}`;
   if (badgeEl) badgeEl.textContent = `Nativa: ${maxMag}x`;
 
   card.classList.remove("hidden");
@@ -1513,7 +1561,7 @@ export async function publicarLaminaCms() {
     // update() conserva os campos omitidos, inclusive a prévia e o manifesto da captura antiga.
     Object.assign(laminaData, {
       dziUrl: /\.dzi(?:[?#]|$)/i.test(imagemUrl) ? imagemUrl : null,
-      previewImage: null, thumbnailUrl: null, defaultCenter: null, opticsUrl: null, perfilOptico: null
+      previewImage: null, thumbnailUrl: null, defaultCenter: null, opticsUrl: null, perfilOptico: null, fatorReducao: null
     });
   }
   const statusBox = document.getElementById("dashCmsStatus");
@@ -2370,6 +2418,8 @@ export function encerrarPainelCms() {
     try { _unsubDashboardAcervo(); } catch (e) {}
     _unsubDashboardAcervo = null;
   }
+  _acervoCarregado = false;
+  _acervoErro = null;
   destruirTrackersEditor();
   if (viewerInstance && typeof viewerInstance.destroy === "function") {
     try { viewerInstance.destroy(); } catch (e) {}
@@ -2389,7 +2439,7 @@ export function encerrarPainelCms() {
 window.App = window.App || {};
 Object.assign(window.App, {
   inicializarPainelCms, encerrarPainelCms, toggleDashboard, alternarTopicoCms, filtroAcervoCms,
-  alternarStatusCms, renderizarTabelaAcervo,
+  alternarStatusCms, renderizarTabelaAcervo, reconectarAcervoCms: conectarAcervoCmsFirestore,
   editarLaminaCms, excluirLaminaCms, resetarFormularioDashboard,
   atualizarTopicosCms, carregarImagemNoEditor, adicionarPinoEditor,
   editarRotuloPinoCms, excluirPinoCms, vincularTextoAoPino,

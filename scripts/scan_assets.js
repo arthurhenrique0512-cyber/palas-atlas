@@ -54,11 +54,24 @@ function scanAssets() {
       const previewCandidate = `${baseSlug}-preview.jpg`;
       const hasPreview = fs.existsSync(path.join(ASSETS_DIR, previewCandidate));
 
-      const prevMeta = existingById.get(baseSlug);
-      const maxMag = prevMeta?.maxMagnification || 40;
-      const mpp = prevMeta?.mpp || Number(((40 / maxMag) * 0.156).toFixed(3));
+      let sidecar = null;
+      const sidecarPath = path.join(ASSETS_DIR, `${baseSlug}.optics.json`);
+      if (fs.existsSync(sidecarPath)) {
+        try {
+          sidecar = JSON.parse(fs.readFileSync(sidecarPath, 'utf8'));
+        } catch (err) {
+          console.warn(`[Aviso] Não foi possível ler ${baseSlug}.optics.json:`, err.message);
+        }
+      }
 
-      items.push({
+      const prevMeta = existingById.get(baseSlug);
+      const maxMag = Number(sidecar?.objetiva || prevMeta?.maxMagnification) || 40;
+      const fotoLargura = Number(sidecar?.fotoLargura || prevMeta?.fotoLargura) || 1920;
+      const fotoAltura = Number(sidecar?.fotoAltura || prevMeta?.fotoAltura) || 1080;
+      const fatorReducao = Number(sidecar?.fatorReducao || prevMeta?.fatorReducao) || undefined;
+      const mpp = Number(sidecar?.mppCalibrado || prevMeta?.mpp) || Number(((40 / maxMag) * 0.156).toFixed(3));
+
+      const item = {
         id: baseSlug,
         nome: prevMeta?.nome || formatarNome(baseSlug),
         tipo: 'dzi',
@@ -70,9 +83,13 @@ function scanAssets() {
         tileSize,
         maxMagnification: maxMag,
         mpp,
-        metodoCalibracao: prevMeta?.metodoCalibracao || 'referencia_biologica_hemacia_7.5um',
+        fotoLargura,
+        fotoAltura,
+        metodoCalibracao: sidecar?.metodoCalibracao || prevMeta?.metodoCalibracao || 'referencia_biologica_hemacia_7.5um',
         preview: hasPreview ? `assets/histologia/${previewCandidate}` : null
-      });
+      };
+      if (fatorReducao && fatorReducao < 1) item.fatorReducao = fatorReducao;
+      items.push(item);
     } else if (stat.isFile() && (entry.endsWith('.jpg') || entry.endsWith('.png')) && !entry.includes('-preview')) {
       const baseSlug = path.basename(entry, path.extname(entry));
       // Evita duplicar se for apenas o preview de um DZI existente
