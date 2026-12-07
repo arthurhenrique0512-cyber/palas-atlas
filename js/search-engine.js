@@ -5,7 +5,7 @@ import {
   getActiveSlides,
   isActiveSlidesLoaded,
   normalizeActiveSlide
-} from "./active-slides-store.js?v=20261206v1";
+} from "./active-slides-store.js?v=20261207v2";
 
 let slidesCache = [];
 let isCacheLoaded = false;
@@ -179,13 +179,17 @@ export function initGlobalSearch() {
 
     const matches = slidesCache.filter((slide) => {
       const nome = removeAccents(slide.nome);
-      const topico = removeAccents(slide.topicoLabel || slide.topico);
+      const topicoLabel = removeAccents(slide.topicoLabel);
+      const topicoShort = removeAccents(slide.topicoShort);
+      const topicoId = removeAccents(slide.topico);
       const disciplina = removeAccents(slide.disciplinaLabel || slide.disciplina);
       const coloracao = removeAccents(slide.stainBadge || slide.coloracao);
 
       return (
         nome.includes(normalizedTerm) ||
-        topico.includes(normalizedTerm) ||
+        topicoLabel.includes(normalizedTerm) ||
+        topicoShort.includes(normalizedTerm) ||
+        topicoId.includes(normalizedTerm) ||
         disciplina.includes(normalizedTerm) ||
         coloracao.includes(normalizedTerm)
       );

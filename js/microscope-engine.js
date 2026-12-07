@@ -28,7 +28,11 @@ import {
   derivePreviewImage,
   isGenericStain,
   TOPIC_LABELS
-} from "./active-slides-store.js?v=20261206v1";
+} from "./active-slides-store.js?v=20261207v2";
+import {
+  subscribeModules,
+  getModuleTitle
+} from "./modules-store.js?v=20261207v2";
 import {
   emitirCertidaoOptica,
   calcularCampoDeVisaoUm,
@@ -80,6 +84,7 @@ let _popstateRegistrado     = false;
 let _pagehideRegistrado     = false;
 let _catalogoLaminasSwitcher = [];
 let _unsubSwitcherLaminas   = null;
+let _unsubModulosViewer     = null;
 
 // Controle de concorrência e temporizadores do visualizador
 let _loadEpoch              = 0;
@@ -383,6 +388,7 @@ const fallbackLaminas = {
     nome: 'Pele Espessa',
     subtitulo: 'Epiderme queratinizada e Derme papilar',
     disciplina: 'histologia',
+    topico: 'epitelial',
     topicoTitulo: 'Tecido Epitelial de Revestimento e Glandular',
     coloracao: 'Hematoxilina e Eosina (H&E)',
     maxMagnification: 40,
@@ -475,7 +481,8 @@ const fallbackLaminas = {
     nome: 'Osso Maduro',
     subtitulo: 'Sistemas de Havers e canalículos',
     disciplina: 'histologia',
-    topicoTitulo: 'Tecido Ósseo Compacto e Esponjoso',
+    topico: 'osseo',
+    topicoTitulo: 'Tecido Ósseo',
     coloracao: 'Corte por Desgaste',
     maxMagnification: 40,
     objetivaCaptura: 40,
@@ -527,7 +534,8 @@ const fallbackLaminas = {
     nome: 'Osso Maduro 10x',
     subtitulo: 'Visão panorâmica e topografia cortical',
     disciplina: 'histologia',
-    topicoTitulo: 'Tecido Ósseo Compacto e Esponjoso',
+    topico: 'osseo',
+    topicoTitulo: 'Tecido Ósseo',
     coloracao: 'Corte por Desgaste',
     maxMagnification: 10,
     objetivaCaptura: 10,
@@ -557,7 +565,8 @@ const fallbackLaminas = {
     nome: 'Osso Maduro 40x',
     subtitulo: 'Ósteons, canalículos e linhas cimentantes',
     disciplina: 'histologia',
-    topicoTitulo: 'Tecido Ósseo Compacto e Esponjoso',
+    topico: 'osseo',
+    topicoTitulo: 'Tecido Ósseo',
     coloracao: 'Corte por Desgaste',
     maxMagnification: 40,
     objetivaCaptura: 40,
@@ -597,6 +606,23 @@ fallbackLaminas['cw3XGCgUwN71XdlwkUe5'] = fallbackLaminas['osso_maduro_desgaste_
 // ---------------------------------------------------------------------------
 // 1. Disparo automatico ao carregar a pagina
 // ---------------------------------------------------------------------------
+function sincronizarModulosNoMicroscopio() {
+  if (_unsubModulosViewer) return;
+  _unsubModulosViewer = subscribeModules(() => {
+    if (_catalogoLaminasSwitcher.length > 0) {
+      _catalogoLaminasSwitcher.forEach((item) => {
+        if (item.topico) {
+          item.topicoTitulo = getModuleTitle(item.topico, item.topicoTitulo || "Histologia");
+        }
+      });
+      renderizarOpcoesSwitcher(laminaAtualData?.id || "");
+    }
+    if (laminaAtualData) {
+      renderizarMetadadosDaLamina();
+    }
+  });
+}
+
 function iniciarMicroscopio() {
   if (!document.getElementById("osd-viewer")) return;
   iniciarSidebarRetratil();
@@ -604,6 +630,7 @@ function iniciarMicroscopio() {
   inicializarMinimapControle();
   inicializarModoBancada();
   inicializarSeletorRapidoLaminas();
+  sincronizarModulosNoMicroscopio();
   registrarDelegacaoGlobalDePinos();
   registrarControleAjudaMicroscopio();
   registrarControlesPopoversHeader();
@@ -802,6 +829,7 @@ function aplicarOverridesFirestoreNaLamina(target, dados) {
     target.coloracao = dados.coloracao;
   }
   if (textoValido(dados.disciplina)) target.disciplina = dados.disciplina;
+  if (textoValido(dados.topico)) target.topico = dados.topico.trim().toLowerCase();
   if (textoValido(dados.topicoTitulo)) target.topicoTitulo = dados.topicoTitulo;
   if (textoValido(dados.subtitulo)) target.subtitulo = dados.subtitulo;
   if (textoValido(dados.descricaoHTML)) target.descricaoHTML = dados.descricaoHTML;
@@ -1010,7 +1038,13 @@ function renderizarMetadadosDaLamina() {
 
   const discSlug = String(laminaAtualData.disciplina || "histologia").trim().toLowerCase();
   const discNome = formatarNomeDisciplina(discSlug);
-  const topicoTexto = laminaAtualData.topicoTitulo || entryCatalogo?.topicoTitulo || "Análise Morfológica";
+  const topicoSlug = String(laminaAtualData.topico || "").trim().toLowerCase();
+  const topicoTexto =
+    (topicoSlug ? getModuleTitle(topicoSlug, "") : "") ||
+    laminaAtualData.topicoTitulo ||
+    entryCatalogo?.topicoTitulo ||
+    (topicoSlug ? TOPIC_LABELS[topicoSlug] : "") ||
+    "Análise Morfológica";
 
   const rawColor = laminaAtualData.coloracao;
   const coloracaoLimpa = !isColoracaoGenerica(rawColor)
@@ -1664,6 +1698,10 @@ export function destruirMicroscopio() {
   if (typeof _unsubSwitcherLaminas === "function") {
     try { _unsubSwitcherLaminas(); } catch (e) {}
     _unsubSwitcherLaminas = null;
+  }
+  if (typeof _unsubModulosViewer === "function") {
+    try { _unsubModulosViewer(); } catch (e) {}
+    _unsubModulosViewer = null;
   }
   if (_stageResizeObserver) {
     try { _stageResizeObserver.disconnect(); } catch (e) {}
@@ -3941,7 +3979,8 @@ function registrarAtalhosTecladoMicroscopio() {
 const SWITCHER_METADATA_HINTS = {
   cw3XGCgUwN71XdlwkUe5: {
     subtitulo: "Ósteons, canalículos e linhas cimentantes",
-    topicoTitulo: "Tecido Ósseo Compacto e Esponjoso",
+    topico: "osseo",
+    topicoTitulo: "Tecido Ósseo",
     meta: "Desgaste",
     maxMag: 40,
     previewImage: "assets/histologia/osso_maduro_desgaste_ct_3.0-preview.jpg",
@@ -3949,7 +3988,8 @@ const SWITCHER_METADATA_HINTS = {
   },
   FFGk5d9kOAct5HIDdjQ7: {
     subtitulo: "Visão panorâmica e topografia cortical",
-    topicoTitulo: "Tecido Ósseo Compacto e Esponjoso",
+    topico: "osseo",
+    topicoTitulo: "Tecido Ósseo",
     meta: "Desgaste",
     maxMag: 10,
     previewImage: "assets/histologia/osso_maduro_desgaste_ct_2.0-preview.jpg",
@@ -3957,6 +3997,7 @@ const SWITCHER_METADATA_HINTS = {
   },
   a3oRvXvJpMKAtU2RE85q: {
     subtitulo: "Epiderme queratinizada e Derme papilar",
+    topico: "epitelial",
     topicoTitulo: "Tecido Epitelial de Revestimento e Glandular",
     meta: "H&E",
     maxMag: 40,
@@ -4309,6 +4350,10 @@ function inicializarSeletorRapidoLaminas() {
     try { _unsubSwitcherLaminas(); } catch (e) {}
     _unsubSwitcherLaminas = null;
   }
+  if (typeof _unsubModulosViewer === "function") {
+    try { _unsubModulosViewer(); } catch (e) {}
+    _unsubModulosViewer = null;
+  }
 
   if (typeof db !== "undefined" && db) {
     _unsubSwitcherLaminas = db.collection("laminas")
@@ -4326,8 +4371,13 @@ function inicializarSeletorRapidoLaminas() {
             const maxMag = Number(data.maxMagnification || data.maxMag || hint?.maxMag) || 40;
             const rawColor = String(data.coloracao || "").trim();
             const metaBase = !isGenericStain(rawColor) ? rawColor : (hint?.meta || "Histologia");
-            const topicoSlug = String(data.topico || "").trim().toLowerCase();
-            const topicoTitulo = data.topicoTitulo || hint?.topicoTitulo || TOPIC_LABELS[topicoSlug] || "Histologia";
+            const topicoSlug = String(data.topico || hint?.topico || "").trim().toLowerCase();
+            const topicoTitulo =
+              (topicoSlug ? getModuleTitle(topicoSlug, "") : "") ||
+              data.topicoTitulo ||
+              hint?.topicoTitulo ||
+              TOPIC_LABELS[topicoSlug] ||
+              "Histologia";
 
             const dadosCaptura = { ...data };
             applyCaptureData(dadosCaptura, data);
@@ -4335,6 +4385,7 @@ function inicializarSeletorRapidoLaminas() {
               id: doc.id,
               nome,
               subtitulo: String(data.subtitulo || hint?.subtitulo || "Lâmina Histológica Digital").trim(),
+              topico: topicoSlug,
               topicoTitulo,
               meta: metaBase,
               maxMag,

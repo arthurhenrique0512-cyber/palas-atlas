@@ -36,7 +36,7 @@
   <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,600;0,700;1,500;1,600&family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet">
 
   <!-- Folha de Estilos Tailwind Compilada + Estilos Customizados -->
-  <link rel="stylesheet" href="css/tailwind.min.css?v=20261204v4">
+  <link rel="stylesheet" href="css/tailwind.min.css?v=20261207v2">
   <link rel="stylesheet" href="css/styles.css?v=20261206v1">
   <link rel="stylesheet" href="css/splash.css?v=20261204v1">
 
@@ -690,8 +690,8 @@
               </div>
             </div>
 
-            <!-- Lista discreta em linha dos 8 módulos -->
-            <div class="relative z-10 mt-1 sm:mt-2 lg:mt-4 pt-4 sm:pt-5 border-t border-white/10 text-xs sm:text-[13px] font-normal leading-relaxed flex flex-wrap items-center gap-x-4 sm:gap-x-5 gap-y-1.5">
+            <!-- Lista discreta em linha dos módulos -->
+            <div id="homeHistologiaInlineList" class="relative z-10 mt-1 sm:mt-2 lg:mt-4 pt-4 sm:pt-5 border-t border-white/10 text-xs sm:text-[13px] font-normal leading-relaxed flex flex-wrap items-center gap-x-4 sm:gap-x-5 gap-y-1.5">
               <button type="button" data-home-module-topic="epitelial" onclick="event.stopPropagation(); window.App.abrirTopico('epitelial', 'histologia');" class="text-white/45 hover:text-white/90 px-0.5 py-0.5 transition-colors cursor-pointer bg-transparent border-0">Epitelial</button>
               <button type="button" data-home-module-topic="conjuntivo" onclick="event.stopPropagation(); window.App.abrirTopico('conjuntivo', 'histologia');" class="text-white/45 hover:text-white/90 px-0.5 py-0.5 transition-colors cursor-pointer bg-transparent border-0">Conjuntivo</button>
               <button type="button" data-home-module-topic="adiposo" onclick="event.stopPropagation(); window.App.abrirTopico('adiposo', 'histologia');" class="text-white/45 hover:text-white/90 px-0.5 py-0.5 transition-colors cursor-pointer bg-transparent border-0">Adiposo</button>
@@ -703,9 +703,9 @@
             </div>
           </div>
 
-          <!-- ACCORDION COM OS 8 MÓDULOS DE HISTOLOGIA NA HOME -->
+          <!-- ACCORDION COM OS MÓDULOS DE HISTOLOGIA NA HOME -->
           <div id="accordionContainerHistologia" class="palas-console-panel hidden overflow-hidden transition-all duration-300 animate-fade-in-up mt-3 rounded-2xl border border-slate-300/80 shadow-lg">
-            <div class="overflow-hidden">
+            <div id="homeHistologiaAccordionList" class="overflow-hidden">
               <!-- Item 01 -->
               <div onclick="window.App.abrirTopico('epitelial', 'histologia')" class="accordion-item-row px-4 sm:px-8 py-3.5 sm:py-5 cursor-pointer flex items-center justify-between gap-3 sm:gap-4 group">
                 <div class="flex items-center gap-3 sm:gap-6 min-w-0">
@@ -755,7 +755,7 @@
                 <div class="flex items-center gap-3 sm:gap-6 min-w-0">
                   <span class="accordion-num text-xs sm:text-sm select-none">05</span>
                   <span class="accordion-sep shrink-0"></span>
-                  <h3 class="accordion-title font-serif text-sm sm:text-lg font-bold tracking-[-0.015em] leading-snug">Tecido Ósseo Compacto e Esponjoso</h3>
+                  <h3 class="accordion-title font-serif text-sm sm:text-lg font-bold tracking-[-0.015em] leading-snug">Tecido Ósseo</h3>
                 </div>
                 <span class="accordion-action-btn rounded-lg shadow-2xs shrink-0">
                   <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M9 5l7 7-7 7"/></svg>
@@ -1890,37 +1890,65 @@
           <div class="bg-white border border-slate-200/80 rounded-2xl p-6 shadow-2xs space-y-5">
             <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-100 pb-4">
               <div>
-                <label for="cmsModuloSelect" class="text-xs font-bold uppercase tracking-wider text-slate-800 block">Selecionar Módulo / Tópico para Edição</label>
-                <span class="text-xs text-slate-500">Selecione qualquer módulo da grade para carregar e editar seus dados dinâmicos.</span>
+                <label for="cmsModuloSelect" class="text-xs font-bold uppercase tracking-wider text-slate-800 block">Selecionar Capítulo / Módulo para Edição</label>
+                <span class="text-xs text-slate-500">Selecione um capítulo existente para editar ou crie um novo capítulo.</span>
               </div>
-              <div class="w-full sm:w-80">
-                <select 
-                  id="cmsModuloSelect" 
-                  onchange="window.App.onModuloSelecionado(this.value)"
-                  class="w-full bg-slate-50 border border-slate-200 text-slate-800 rounded-lg px-3.5 py-2 text-xs focus:bg-white focus:border-teal-700 focus:outline-none cursor-pointer">
-                  <option value="" disabled selected>Carregando módulos...</option>
-                </select>
+              <div class="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5 w-full sm:w-auto">
+                <div class="w-full sm:w-72">
+                  <select 
+                    id="cmsModuloSelect" 
+                    onchange="window.App.onModuloSelecionado(this.value)"
+                    class="w-full bg-slate-50 border border-slate-200 text-slate-800 rounded-lg px-3.5 py-2 text-xs focus:bg-white focus:border-teal-700 focus:outline-none cursor-pointer">
+                    <option value="" disabled selected>Carregando módulos...</option>
+                  </select>
+                </div>
+                <button
+                  type="button"
+                  id="btnNovoModuloCms"
+                  onclick="window.App.iniciarNovoModuloCms()"
+                  class="px-3.5 py-2 bg-teal-800 hover:bg-teal-900 text-white rounded-lg text-xs font-semibold transition-all cursor-pointer flex items-center justify-center gap-1.5 shrink-0 shadow-2xs">
+                  <span>+ Novo Capítulo</span>
+                </button>
               </div>
+            </div>
+
+            <!-- Banner contextual de criação de novo capítulo -->
+            <div id="cmsNovoModuloBanner" class="hidden rounded-xl border border-teal-200 bg-teal-50/70 px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+              <div class="text-xs text-teal-950">
+                <strong class="font-semibold">Criando novo capítulo:</strong>
+                <span class="text-teal-800 ml-1">Preencha o título, escolha a disciplina e salve para publicar em todo o site.</span>
+              </div>
+              <button
+                type="button"
+                onclick="window.App.cancelarNovoModuloCms()"
+                class="self-start sm:self-auto px-3 py-1 rounded-lg bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 text-xs font-medium transition-colors cursor-pointer shrink-0">
+                Cancelar
+              </button>
             </div>
 
             <!-- Dados Básicos do Módulo (Grid 3 Colunas) -->
             <div class="grid grid-cols-1 md:grid-cols-12 gap-4">
               <div class="md:col-span-6 space-y-1.5">
-                <label for="cmsModuloTitulo" class="text-xs font-medium text-slate-600 block">Título do Módulo / Tópico</label>
+                <label for="cmsModuloTitulo" class="text-xs font-medium text-slate-600 block">Título do Capítulo / Módulo</label>
                 <input 
                   type="text" 
                   id="cmsModuloTitulo" 
+                  oninput="window.App.onTituloModuloInput(this.value)"
                   placeholder="Ex: Tecido Conjuntivo Propriamente Dito" 
                   class="w-full bg-slate-50 border border-slate-200 text-slate-900 rounded-lg px-3.5 py-2 text-xs focus:bg-white focus:border-teal-700 focus:outline-none" />
               </div>
               
               <div class="md:col-span-3 space-y-1.5">
-                <label for="cmsModuloCategoria" class="text-xs font-medium text-slate-600 block">Categoria / Disciplina</label>
-                <input 
-                  type="text" 
-                  id="cmsModuloCategoria" 
-                  placeholder="Ex: Histologia" 
-                  class="w-full bg-slate-50 border border-slate-200 text-slate-900 rounded-lg px-3.5 py-2 text-xs focus:bg-white focus:border-teal-700 focus:outline-none" />
+                <label for="cmsModuloCategoria" class="text-xs font-medium text-slate-600 block">Disciplina</label>
+                <select
+                  id="cmsModuloCategoria"
+                  onchange="window.App.onDisciplinaModuloAlterada(this.value)"
+                  class="w-full bg-slate-50 border border-slate-200 text-slate-900 rounded-lg px-3.5 py-2 text-xs focus:bg-white focus:border-teal-700 focus:outline-none cursor-pointer">
+                  <option value="histologia">Histologia</option>
+                  <option value="patologia">Patologia</option>
+                  <option value="parasitologia">Parasitologia</option>
+                  <option value="microbiologia">Microbiologia</option>
+                </select>
               </div>
 
               <div class="md:col-span-3 space-y-1.5">
@@ -1929,7 +1957,9 @@
                   type="text" 
                   id="cmsModuloDocId" 
                   readonly 
+                  oninput="window.App.onDocIdModuloInput(this.value)"
                   class="w-full bg-slate-100 border border-slate-200 text-slate-500 rounded-lg px-3.5 py-2 text-xs font-mono select-all cursor-not-allowed" />
+                <span id="cmsModuloDocIdHint" class="hidden text-[10px] text-slate-400 block">Gerado automaticamente pelo título (editável antes de criar).</span>
               </div>
             </div>
 
@@ -1995,7 +2025,14 @@
               <span>As alterações salvas são sincronizadas em tempo real via Cloud Firestore para todos os alunos conectados.</span>
             </div>
 
-            <div class="flex items-center gap-3 w-full sm:w-auto">
+            <div class="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 w-full sm:w-auto">
+              <button
+                type="button"
+                id="btnExcluirModuloCms"
+                onclick="window.App.excluirModuloCms()"
+                class="hidden w-full sm:w-auto px-4 py-2.5 bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 font-semibold rounded-lg text-xs uppercase tracking-wider transition-all cursor-pointer flex items-center justify-center gap-2">
+                <span>Excluir Capítulo</span>
+              </button>
               <button 
                 type="button" 
                 id="btnSalvarModuloCms" 
@@ -2174,7 +2211,7 @@
   
   <!-- Módulos JS Locais com Cache Busting -->
   <script type="module" src="js/slide-security.js?v=20261203"></script>
-  <script type="module" src="js/main.js?v=20261207"></script>
+  <script type="module" src="js/main.js?v=20261207v2"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/openseadragon/4.1.0/openseadragon.min.js" integrity="sha384-4BsIv4BUV37POdA1NZ6UcVAsFk96MQXmFLog7pWs+JP+a8k2XjilfManEVdWDxTe" crossorigin="anonymous" defer fetchpriority="low"></script>
   <script src="https://cdn.jsdelivr.net/gh/usnistgov/OpenSeadragonScalebar@e30716c06939e1dbccaeba7472ba1b98a1f047da/openseadragon-scalebar.js" integrity="sha384-YYQLpFEducqCJ56VBYs7OkD3YHPPdvGqv/90pylgbWFd5FNnYfgVBXlHTRP0h3Ru" crossorigin="anonymous" defer fetchpriority="low"></script>
   <!-- COOKIE CONSENT BANNER (BARRA DISCRETA) -->

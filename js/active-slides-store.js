@@ -11,6 +11,7 @@
  */
 import { captureImagePath, normalizeImagePath, arquivoDaPrevia, imagemDoDocumento } from "./slide-capture.js?v=20261207";
 import { db } from "./firebase-config.js";
+import { subscribeModules, getModuleById } from "./modules-store.js?v=20261207v2";
 
 const KNOWN_SLIDE_HINTS = {
   '96ZYqoM2SV8p4fB2QgeM': {
@@ -101,6 +102,7 @@ let _firestoreConfirmed = false;
 let _earlyAttached = false;
 let _lastError = null;
 let _unsubscribeSnapshot = null;
+let _unsubscribeModules = null;
 const _listeners = new Set();
 
 function pickPublicFields(raw = {}) {
@@ -238,14 +240,22 @@ export function normalizeActiveSlide(id, data) {
   const stainBadge = formatStainLabel(data.coloracao, maxMag, hint);
   const subtitulo = String(data.subtitulo || hint?.subtitulo || "Preparação histológica digitalizada.").trim();
 
+  const mod = topico ? getModuleById(topico) : null;
+  const topicoLabel = (mod?.fromFirestore && mod.title)
+    ? mod.title
+    : (TOPIC_LABELS[topico] || mod?.title || (topico ? topico.charAt(0).toUpperCase() + topico.slice(1) : "Histologia"));
+  const topicoShort = (mod?.fromFirestore && mod.shortTitle)
+    ? mod.shortTitle
+    : (TOPIC_SHORT_LABELS[topico] || mod?.shortTitle || (topico ? topico.charAt(0).toUpperCase() + topico.slice(1) : "Geral"));
+
   return {
     id: cleanId,
     nome,
     disciplina,
     disciplinaLabel: DISCIPLINA_LABELS[disciplina] || (disciplina.charAt(0).toUpperCase() + disciplina.slice(1)),
     topico,
-    topicoLabel: TOPIC_LABELS[topico] || (topico ? topico.charAt(0).toUpperCase() + topico.slice(1) : "Histologia"),
-    topicoShort: TOPIC_SHORT_LABELS[topico] || (topico ? topico.charAt(0).toUpperCase() + topico.slice(1) : "Geral"),
+    topicoLabel,
+    topicoShort,
     coloracao: coloracaoClean,
     stainBadge,
     maxMagnification: maxMag,
@@ -306,8 +316,29 @@ function attachEarlySlidesBootstrap() {
     .catch(() => {});
 }
 
+function ensureModulesSyncForSlides() {
+  if (_unsubscribeModules) return;
+  _unsubscribeModules = subscribeModules(() => {
+    if (!_activeSlides.length) return;
+    let changed = false;
+    const next = _activeSlides.map((slide) => {
+      const updated = normalizeActiveSlide(slide.id, slide.raw);
+      if (!updated) return slide;
+      if (updated.topicoLabel !== slide.topicoLabel || updated.topicoShort !== slide.topicoShort) {
+        changed = true;
+      }
+      return updated;
+    });
+    if (changed) {
+      _activeSlides = next;
+      notifyListeners();
+    }
+  });
+}
+
 function ensureFirestoreSubscription() {
   attachEarlySlidesBootstrap();
+  ensureModulesSyncForSlides();
   if (_unsubscribeSnapshot) return;
   if (typeof db === "undefined" || !db) {
     _isLoaded = true;
@@ -393,6 +424,12 @@ if (typeof window !== "undefined") {
         _unsubscribeSnapshot();
       } catch (e) {}
       _unsubscribeSnapshot = null;
+    }
+    if (typeof _unsubscribeModules === "function") {
+      try {
+        _unsubscribeModules();
+      } catch (e) {}
+      _unsubscribeModules = null;
     }
   });
 

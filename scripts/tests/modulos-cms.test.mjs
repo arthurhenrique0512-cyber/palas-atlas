@@ -1,0 +1,399 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import { chromium } from 'playwright';
+
+async function openAtlasPage(t, { urlPath = '/index.html', initialModulos = {}, initialLaminas = [] } = {}) {
+  const browser = await chromium.launch();
+  t.after(() => browser.close());
+  const page = await browser.newPage();
+
+  const pageErrors = [];
+  page.on('pageerror', err => pageErrors.push(err.message));
+
+  await page.route('**/*', async route => {
+    const reqUrl = route.request().url();
+    if (reqUrl.includes('firebase-app-compat.js')) {
+      return route.fulfill({
+        contentType: 'text/javascript',
+        body: `
+          const mockUser = {
+            uid: 'curador-1',
+            email: 'admin@palas.test',
+            isAnonymous: false,
+            getIdToken: async () => 'tok',
+            getIdTokenResult: async () => ({ token: 'tok', claims: { admin: true } })
+          };
+          const mockAuth = {
+            currentUser: mockUser,
+            onIdTokenChanged(cb) { setTimeout(() => cb(mockUser), 20); return () => {}; }
+          };
+
+          const modulosMap = new Map(Object.entries(${JSON.stringify(initialModulos)}));
+          const laminasList = ${JSON.stringify(initialLaminas)};
+          const modulosListeners = new Set();
+          const laminasListeners = new Set();
+
+          function makeSnapshot(entries) {
+            const docs = entries.map(([id, val]) => ({ id, exists: true, data: () => ({ ...val }) }));
+            return { docs, forEach: fn => docs.forEach(fn) };
+          }
+          function emitModulos() {
+            const snap = makeSnapshot(Array.from(modulosMap.entries()));
+            modulosListeners.forEach(cb => { try { cb(snap); } catch (e) {} });
+          }
+
+          window.__mockModulosMap = modulosMap;
+          window.__emitMockModulos = emitModulos;
+          window.confirm = () => true;
+
+          const mockDb = {
+            collection(name) {
+              if (name === 'modulos') {
+                return {
+                  onSnapshot(cb) {
+                    modulosListeners.add(cb);
+                    setTimeout(() => cb(makeSnapshot(Array.from(modulosMap.entries()))), 10);
+                    return () => modulosListeners.delete(cb);
+                  },
+                  doc(id) {
+                    return {
+                      id,
+                      async get() {
+                        if (!modulosMap.has(id)) return { id, exists: false, data: () => undefined };
+                        return { id, exists: true, data: () => ({ ...modulosMap.get(id) }) };
+                      },
+                      async set(payload, opts) {
+                        const prev = opts?.merge && modulosMap.has(id) ? modulosMap.get(id) : {};
+                        modulosMap.set(id, { ...prev, ...payload });
+                        emitModulos();
+                      },
+                      async delete() {
+                        modulosMap.delete(id);
+                        emitModulos();
+                      }
+                    };
+                  }
+                };
+              }
+              return {
+                where(field, op, val) {
+                  return {
+                    onSnapshot(cb) {
+                      const filtered = laminasList.filter(l => l.data[field] === val);
+                      laminasListeners.add(cb);
+                      setTimeout(() => cb(makeSnapshot(filtered.map(l => [l.id, l.data]))), 10);
+                      return () => laminasListeners.delete(cb);
+                    },
+                    async get() {
+                      const filtered = laminasList.filter(l => l.data[field] === val);
+                      return makeSnapshot(filtered.map(l => [l.id, l.data]));
+                    }
+                  };
+                },
+                onSnapshot(cb) {
+                  setTimeout(() => cb(makeSnapshot(laminasList.map(l => [l.id, l.data]))), 10);
+                  return () => {};
+                },
+                doc(id) {
+                  return {
+                    id,
+                    async get() {
+                      const found = laminasList.find(l => l.id === id);
+                      if (!found) return { id, exists: false, data: () => undefined };
+                      return { id, exists: true, data: () => ({ ...found.data }) };
+                    }
+                  };
+                }
+              };
+            }
+          };
+
+          const firestoreFn = () => mockDb;
+          firestoreFn.FieldValue = { serverTimestamp: () => new Date().toISOString() };
+          window.firebase = {
+            apps: [],
+            initializeApp() { this.apps.push({}); return {}; },
+            app() { return {}; },
+            firestore: firestoreFn,
+            auth() { return mockAuth; }
+          };
+        `
+      });
+    }
+    if (reqUrl.includes('firebase-firestore-compat.js') || reqUrl.includes('firebase-auth-compat.js')) {
+      return route.fulfill({ contentType: 'text/javascript', body: '' });
+    }
+    if (reqUrl.includes('openseadragon.min.js') || reqUrl.includes('openseadragon-scalebar.js')) {
+      return route.fulfill({
+        contentType: 'text/javascript',
+        body: `
+          window.OpenSeadragon = options => {
+            const handlers = new Map();
+            const dimensions = { x: 1200, y: 800 };
+            const item = {
+              source: { dimensions },
+              getContentSize: () => dimensions,
+              getBounds: () => ({ getCenter: () => ({ x: 0.5, y: 0.5 }) })
+            };
+            return {
+              sourceUrl: options.tileSources,
+              world: { getItemCount: () => 1, getItemAt: () => item, addHandler() {} },
+              viewport: {
+                getHomeZoom: () => 1, getZoom: () => 1, imageToViewportZoom: () => 1,
+                getContainerSize: () => ({ x: 600, y: 400 }), zoomTo() {}, panTo() {}, applyConstraints() {}
+              },
+              addHandler(name, fn) { handlers.set(name, fn); },
+              clearOverlays() {},
+              destroy() {}
+            };
+          };
+        `
+      });
+    }
+
+    const url = new URL(reqUrl);
+    if (url.hostname !== 'atlas.test') return route.abort();
+    if (url.pathname === '/api/sync-supabase') {
+      return route.fulfill({ contentType: 'application/json', body: JSON.stringify({ curator: true }) });
+    }
+    if (url.pathname === '/api/assets') {
+      return route.fulfill({ contentType: 'application/json', body: JSON.stringify({ assets: [] }) });
+    }
+    if (url.pathname === '/api/home-slides') {
+      return route.fulfill({
+        contentType: 'application/json',
+        body: JSON.stringify({
+          slides: initialLaminas.map(l => ({
+            id: l.id,
+            previewUrl: '/assets/histologia/osso_maduro_desgaste_ct_3.0-preview.jpg?doc=' + l.id,
+            data: l.data
+          })),
+          total: initialLaminas.length
+        })
+      });
+    }
+    if (/^\/assets\/histologia\/[^/]+-preview\.jpg$/.test(url.pathname)) {
+      const bytes = await readFile(new URL('../..' + url.pathname, import.meta.url));
+      return route.fulfill({ status: 200, contentType: 'image/jpeg', body: bytes });
+    }
+    if (url.pathname === '/assets/logo-coruja.svg') {
+      return route.fulfill({ status: 200, contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg"/>' });
+    }
+    if (url.pathname === '/index.html' || url.pathname === '/microscopio.html') {
+      const html = await readFile(new URL('../..' + url.pathname, import.meta.url), 'utf8');
+      return route.fulfill({
+        contentType: 'text/html; charset=utf-8',
+        body: html.replace(/\s+integrity="[^"]*"/g, '')
+      });
+    }
+    if (/^\/(js|css)\//.test(url.pathname)) {
+      const ct = url.pathname.endsWith('.css') ? 'text/css' : 'text/javascript';
+      const body = await readFile(new URL('../..' + url.pathname, import.meta.url));
+      return route.fulfill({ contentType: ct, body });
+    }
+    return route.fulfill({ status: 404, body: '' });
+  });
+
+  await page.goto('http://atlas.test' + urlPath, { waitUntil: 'networkidle' });
+  return { page, pageErrors };
+}
+
+const sampleSlides = [
+  {
+    id: 'cw3XGCgUwN71XdlwkUe5',
+    data: {
+      status: 'ativa',
+      nome: 'Osso Maduro 40x',
+      disciplina: 'histologia',
+      topico: 'osseo',
+      coloracao: 'Desgaste',
+      maxMagnification: 40,
+      imagemUrl: 'assets/histologia/osso_maduro_desgaste_ct_3.0.dzi',
+      acessos: 10
+    }
+  }
+];
+
+test('renomear capítulo no CMS atualiza todas as visões e o Resumo Morfológico não exibe pontinhos', async t => {
+  const { page, pageErrors } = await openAtlasPage(t, {
+    urlPath: '/index.html?frente=admin',
+    initialModulos: {
+      osseo: {
+        id: 'osseo',
+        title: 'Tecido Ósseo Compacto e Esponjoso',
+        disciplina: 'histologia',
+        category: 'Histologia',
+        bibliographicReference: 'Junqueira & Carneiro — Histologia Básica',
+        summaryPoints: [
+          { label: 'Definição', text: 'Tecido conjuntivo especializado calcificado.' },
+          { label: 'Células', text: 'Osteoblastos, osteócitos e osteoclastos.' }
+        ]
+      }
+    },
+    initialLaminas: sampleSlides
+  });
+
+  await page.waitForFunction(() => Boolean(window.App?.inicializarPainelCms && window.App?.alternarTopicoCms));
+  await page.click('#btnTopicoModulos');
+  await page.waitForFunction(() => document.getElementById('cmsModuloSelect')?.options.length > 0);
+
+  await page.selectOption('#cmsModuloSelect', 'osseo');
+  await page.waitForFunction(() => document.getElementById('cmsModuloDocId')?.value === 'osseo');
+  await page.fill('#cmsModuloTitulo', 'Tecido Ósseo');
+  await page.click('#btnSalvarModuloCms');
+
+  await page.waitForFunction(() =>
+    document.querySelector('#cmsModuloSelect option[value="osseo"]')?.textContent === 'Tecido Ósseo'
+  );
+
+  // 1. Dropdown do Editor & Cadastro (Aba 1) e Tabela do Acervo (Aba 2)
+  const editorOpt = await page.locator('#dashSelectTopico option[value="osseo"]').textContent();
+  assert.equal(editorOpt, 'Tecido Ósseo');
+
+  await page.click('#btnTopicoAcervo');
+  await page.waitForFunction(() => (document.getElementById('tabelaAcervoCms')?.innerText || '').includes('Osso Maduro 40x'));
+  const tbodyText = await page.locator('#tabelaAcervoCms').innerText();
+  assert.match(tbodyText, /Tecido Ósseo/);
+  assert.doesNotMatch(tbodyText, /Compacto e Esponjoso/);
+
+  // 2. Home: Accordion, Cards Populares e Busca Global
+  await page.evaluate(() => window.App.goHome());
+  await page.waitForFunction(() => !document.getElementById('pgHome')?.classList.contains('hidden'));
+  const accText = await page.locator('#homeHistologiaAccordionList [data-accordion-topic="osseo"]').innerText();
+  assert.match(accText, /Tecido Ósseo/);
+  assert.doesNotMatch(accText, /Compacto e Esponjoso/);
+
+  const popularText = await page.locator('#homeSlidesGrid').innerText();
+  assert.match(popularText, /Tecido Ósseo/);
+  assert.doesNotMatch(popularText, /Compacto e Esponjoso/);
+
+  await page.fill('#global-search-input', 'Tecido Ósseo');
+  await page.waitForFunction(() => document.querySelectorAll('#global-search-results li').length > 0);
+  const searchText = await page.locator('#global-search-results').innerText();
+  assert.match(searchText, /Osso Maduro 40x/);
+
+  // 3. Página do Capítulo: Índice lateral, pílulas mobile, H1, breadcrumb e ausência de pontinhos no Resumo Morfológico
+  await page.evaluate(() => window.App.abrirTopico('osseo', 'histologia'));
+  await page.waitForFunction(() => document.getElementById('tituloTopicoH1')?.textContent === 'Tecido Ósseo');
+
+  const subCatalogInfo = await page.evaluate(() => ({
+    h1: document.getElementById('tituloTopicoH1')?.textContent || '',
+    breadcrumb: document.getElementById('breadcrumbTopico')?.textContent || '',
+    sidebar: document.getElementById('histoLateralSlot')?.innerText || '',
+    mobilePills: document.getElementById('histoMobilePillsSlot')?.innerText || '',
+    summaryItemsCount: document.querySelectorAll('#cardResumoMorfologicoContainer ul li').length,
+    summaryDotsCount: document.querySelectorAll('#cardResumoMorfologicoContainer ul li span.rounded-full').length
+  }));
+  assert.equal(subCatalogInfo.h1, 'Tecido Ósseo');
+  assert.equal(subCatalogInfo.breadcrumb, 'Tecido Ósseo');
+  assert.match(subCatalogInfo.sidebar, /Tecido Ósseo/);
+  assert.doesNotMatch(subCatalogInfo.sidebar, /Compacto e Esponjoso/);
+  assert.match(subCatalogInfo.mobilePills, /Tecido Ósseo/);
+  assert.doesNotMatch(subCatalogInfo.mobilePills, /Compacto e Esponjoso/);
+  assert.equal(subCatalogInfo.summaryItemsCount, 2);
+  assert.equal(subCatalogInfo.summaryDotsCount, 0);
+  assert.equal(pageErrors.length, 0);
+
+  // 4. Microscópio: breadcrumb e metadados exibem nome atualizado
+  const viewer = await openAtlasPage(t, {
+    urlPath: '/microscopio.html?id=cw3XGCgUwN71XdlwkUe5',
+    initialModulos: {
+      osseo: {
+        id: 'osseo',
+        title: 'Tecido Ósseo',
+        disciplina: 'histologia'
+      }
+    },
+    initialLaminas: sampleSlides
+  });
+  await viewer.page.waitForFunction(() =>
+    document.getElementById('viewerBreadcrumbTopic')?.textContent === 'Tecido Ósseo'
+  );
+  assert.equal(viewer.pageErrors.length, 0);
+});
+
+test('CMS permite criar novo capítulo, abre em todo o site e exclui capítulo personalizado sem lâminas', async t => {
+  const { page, pageErrors } = await openAtlasPage(t, {
+    urlPath: '/index.html?frente=admin',
+    initialModulos: {},
+    initialLaminas: sampleSlides
+  });
+
+  await page.waitForFunction(() => Boolean(window.App?.inicializarPainelCms && window.App?.alternarTopicoCms));
+  await page.click('#btnTopicoModulos');
+  await page.waitForFunction(() => document.getElementById('cmsModuloSelect')?.options.length > 0);
+
+  // Inicia criação de novo capítulo
+  await page.click('#btnNovoModuloCms');
+  await page.fill('#cmsModuloTitulo', 'Sistema Digestório');
+  assert.equal(await page.locator('#cmsModuloDocId').inputValue(), 'sistema-digestorio');
+
+  // Preenche um critério no Resumo Morfológico e salva
+  await page.locator('#cmsSummaryPointsList input[data-point-label="0"]').fill('Definição');
+  await page.locator('#cmsSummaryPointsList textarea[data-point-text="0"]').fill('Tubo digestório composto por quatro camadas.');
+  await page.click('#btnSalvarModuloCms');
+
+  await page.waitForFunction(() =>
+    Boolean(document.querySelector('#cmsModuloSelect option[value="sistema-digestorio"]'))
+  );
+  assert.equal(
+    await page.locator('#cmsModuloSelect option[value="sistema-digestorio"]').textContent(),
+    'Sistema Digestório'
+  );
+  assert.equal(
+    await page.locator('#dashSelectTopico option[value="sistema-digestorio"]').textContent(),
+    'Sistema Digestório'
+  );
+
+  // Verifica Home e página do capítulo recém-criado
+  await page.evaluate(() => window.App.goHome());
+  await page.waitForFunction(() => !document.getElementById('pgHome')?.classList.contains('hidden'));
+  assert.match(await page.locator('#homeHistologiaAccordionList').innerText(), /Sistema Digestório/);
+  assert.match(await page.locator('#homeHistologiaInlineList').innerText(), /Sistema Digestório/);
+
+  await page.evaluate(() => window.App.abrirTopico('sistema-digestorio', 'histologia'));
+  await page.waitForFunction(() => document.getElementById('tituloTopicoH1')?.textContent === 'Sistema Digestório');
+  assert.equal(await page.locator('#cardResumoMorfologicoContainer ul li span.rounded-full').count(), 0);
+
+  // Verifica deep link direto (cold load) para capítulo recém-criado no Firestore
+  const deepLink = await openAtlasPage(t, {
+    urlPath: '/index.html?frente=histologia&topico=sistema-digestorio',
+    initialModulos: {
+      'sistema-digestorio': {
+        id: 'sistema-digestorio',
+        title: 'Sistema Digestório',
+        disciplina: 'histologia',
+        category: 'Histologia',
+        bibliographicReference: 'Junqueira & Carneiro — Histologia Básica',
+        summaryPoints: [{ label: 'Definição', text: 'Tubo digestório composto por quatro camadas.' }],
+        custom: true
+      }
+    },
+    initialLaminas: sampleSlides
+  });
+  await deepLink.page.waitForFunction(() => document.getElementById('tituloTopicoH1')?.textContent === 'Sistema Digestório');
+  assert.equal(deepLink.pageErrors.length, 0);
+
+  // Volta ao CMS: rejeita duplicidade e exclui capítulo personalizado
+  await page.evaluate(() => window.App.selecionarFrente('dashboard'));
+  await page.waitForFunction(() => !document.getElementById('pgDashboard')?.classList.contains('hidden'));
+  await page.click('#btnTopicoModulos');
+  await page.click('#btnNovoModuloCms');
+  await page.fill('#cmsModuloTitulo', 'Sistema Digestório');
+  await page.click('#btnSalvarModuloCms');
+  await page.waitForFunction(() =>
+    (document.getElementById('cmsToastContainer')?.innerText || '').includes('Já existe um capítulo')
+  );
+  await page.evaluate(() => window.App.cancelarNovoModuloCms());
+
+  await page.selectOption('#cmsModuloSelect', 'sistema-digestorio');
+  await page.waitForFunction(() => !document.getElementById('btnExcluirModuloCms')?.classList.contains('hidden'));
+  await page.click('#btnExcluirModuloCms');
+
+  await page.waitForFunction(() =>
+    !document.querySelector('#cmsModuloSelect option[value="sistema-digestorio"]')
+  );
+  assert.equal(await page.locator('#dashSelectTopico option[value="sistema-digestorio"]').count(), 0);
+  assert.equal(pageErrors.length, 0);
+});

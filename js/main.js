@@ -3,13 +3,14 @@
  * Responsável por gerenciar a navegação, transições de tela e vinculação de estado.
  */
 import { setFrenteAtiva, subscribe, getState } from "./state.js";
-import { initGlobalSearch } from "./search-engine.js?v=20261206v1";
-import { initHomeShowcase } from "./home-showcase.js?v=20261206v1";
+import { initGlobalSearch } from "./search-engine.js?v=20261207v2";
+import { initHomeShowcase } from "./home-showcase.js?v=20261207v2";
 import {
   abrirTopico,
   abrirDisciplinaHome,
-  encerrarListenersCatalogo
-} from "./histology-catalog.js?v=20261206v1";
+  encerrarListenersCatalogo,
+  initModulesSync
+} from "./histology-catalog.js?v=20261207v2";
 
 const _externalScriptPromises = new Map();
 function loadExternalScript(src, integrity = "", isReady = null, timeoutMs = 6000) {
@@ -130,7 +131,7 @@ function carregarDashboardEngine() {
     console.warn("[Palas Atlas] OpenSeadragon indisponível:", err);
   });
   if (!_dashboardEnginePromise) {
-    _dashboardEnginePromise = import("./dashboard-engine.js?v=20261207");
+    _dashboardEnginePromise = import("./dashboard-engine.js?v=20261207v2");
   }
   return _dashboardEnginePromise;
 }
@@ -163,9 +164,10 @@ function init() {
   elements.sideDrawer = document.getElementById("sideDrawer");
   elements.drawerBackdrop = document.getElementById("drawerBackdrop");
 
-  // Iniciar motor de busca e vitrines reativas da Home
+  // Iniciar motor de busca, vitrines reativas e sincronização curricular da Home
   initGlobalSearch();
   initHomeShowcase();
+  initModulesSync();
 
   if (elements.drawerBackdrop && elements.sideDrawer) {
     // Retira o menu lateral de dentro do pgHome (que pode estar oculto) e o insere no escopo global

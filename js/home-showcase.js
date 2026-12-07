@@ -13,7 +13,7 @@ import {
   subscribeActiveSlides,
   getHourlySlideIndex,
   getMsUntilNextHour
-} from "./active-slides-store.js?v=20261206v1";
+} from "./active-slides-store.js?v=20261207v2";
 
 const MAX_POPULAR_VISIBLE = 5;
 const VITRINE_INTERVAL_MS = 8000;
@@ -51,6 +51,8 @@ export function initHomeShowcase() {
           s?.thumbnailUrl || "",
           s?.stainBadge || "",
           s?.topico || "",
+          s?.topicoLabel || "",
+          s?.topicoShort || "",
           s?.subtitulo || "",
           Number(s?.raw?.acessos ?? s?.acessos) || 0
         ].join("|")

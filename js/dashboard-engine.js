@@ -21,7 +21,23 @@ import { captureImagePath, normalizeImagePath, imagemParaVisor } from "./slide-c
 import { db } from "./firebase-config.js";
 import { getState, setFrenteAtiva } from "./state.js";
 import { sanitizarHTMLDescricao, removerConteudoPerigoso, escaparHTML } from "./sanitizer.js";
-import { invalidarCacheBusca } from "./search-engine.js";
+import { invalidarCacheBusca } from "./search-engine.js?v=20261207v2";
+import {
+  DISCIPLINE_META,
+  subscribeModules,
+  getModulesByDiscipline,
+  getModuleById,
+  getModuleTitle,
+  gerarSlugModulo,
+  isValidModuleId,
+  isBaseModule,
+  normalizeDisciplineSlug,
+  getDisciplineLabel,
+  getDisciplineDefaultBibliography,
+  getNextOrderForDiscipline,
+  upsertLocalModule,
+  removeLocalModule
+} from "./modules-store.js?v=20261207v2";
 
 const LAMINAS_ESSENCIAIS = [
   { id: "cw3XGCgUwN71XdlwkUe5", nome: "Osso Maduro v3.0 (40x HD Panorama)", tipo: "dzi", formato: "Deep Zoom Image (.dzi)", caminho: "assets/histologia/osso_maduro_desgaste_ct_3.0.dzi", largura: 6430, altura: 5630 },
@@ -45,6 +61,7 @@ let raioCirculoAtual = 250;
 let setaPontoOrigem = null;
 let filtroStatusAtual = "todos";
 let _unsubDashboardAcervo = null;
+let _unsubDashboardModulos = null;
 let _cmsAuthUnsub = null;
 let stopSync = null;
 let _acervoCarregado = false;
@@ -55,6 +72,9 @@ let moduloEmEdicaoId = null;
 let moduloEmEdicaoDisciplina = null;
 let summaryPointsEmEdicao = [];
 let laminasDoModuloCache = [];
+let modoNovoModulo = false;
+let slugEditadoManualmente = false;
+let refEditadaManualmente = false;
 
 function getAuthenticatedUser() {
   return window.App?.getCurrentUser?.() || null;
@@ -67,36 +87,7 @@ function destruirTrackersEditor() {
   }
 }
 
-const topicosCurriculares = {
-  histologia: [
-    { id: "epitelial", nome: "Tecido Epitelial de Revestimento e Glandular" },
-    { id: "conjuntivo", nome: "Tecido Conjuntivo Propriamente Dito" },
-    { id: "adiposo", nome: "Tecido Adiposo Unilocular e Multilocular" },
-    { id: "cartilaginoso", nome: "Tecido Cartilaginoso Hialino, Elastico e Fibroso" },
-    { id: "osseo", nome: "Tecido Osseo Compacto e Esponjoso" },
-    { id: "nervoso", nome: "Tecido Nervoso e Celulas da Neuroglia" },
-    { id: "muscular", nome: "Tecido Muscular Estriado Esqueletico, Cardiaco e Liso" },
-    { id: "circulatorio", nome: "Sistema Circulatorio e Microvascularizacao" }
-  ],
-  patologia: [
-    { id: "lesao_celular", nome: "Lesao, Adaptacao e Morte Celular (Necroses e Apoptose)" },
-    { id: "inflamacao", nome: "Inflamacao Aguda e Cronica" },
-    { id: "reparo_tecidual", nome: "Reparo Tecidual, Regeneracao e Cicatrizacao" },
-    { id: "hemodinamicos", nome: "Disturbios Hemodinamicos e Trombose" },
-    { id: "neoplasias", nome: "Neoplasias e Oncologia Patologica" }
-  ],
-  parasitologia: [
-    { id: "protozoologia", nome: "Protozoologia (Trypanosoma, Leishmania e Plasmodium)" },
-    { id: "helmintologia", nome: "Helmintologia (Nematodeos, Platyhelminthes e Trematodeos)" },
-    { id: "ectoparasitos", nome: "Ectoparasitos e Artropodes Vetores" }
-  ],
-  microbiologia: [
-    { id: "bacteriologia", nome: "Bacteriologia Medica (Cocos Gram+ / Cocos Gram- / Bacilos)" },
-    { id: "micobaterias", nome: "Micobiologia e Bacilos Alcool-Acido Resistentes (BAAR)" },
-    { id: "micologia", nome: "Micologia Medica e Fungos Oportunistas" },
-    { id: "virologia", nome: "Virologia e Efeitos Citopatogenicos em Tecido" }
-  ]
-};
+// Capítulos curriculares gerenciados centralmente em js/modules-store.js
 
 export function toggleDashboard() {
   const currentState = getState();
@@ -152,12 +143,14 @@ export function alternarTopicoCms(topico) {
     if (contModulos) contModulos.classList.remove("hidden");
     if (btnModulos) btnModulos.className = clsAtivo;
     popularSelectModulosCms();
-    const select = document.getElementById("cmsModuloSelect");
-    if (select && select.value && !moduloEmEdicaoId) {
-      onModuloSelecionado(select.value);
-    } else if (select && !select.value) {
-      select.value = "conjuntivo";
-      onModuloSelecionado("conjuntivo");
+    if (!modoNovoModulo) {
+      const select = document.getElementById("cmsModuloSelect");
+      if (select && select.value && !moduloEmEdicaoId) {
+        onModuloSelecionado(select.value);
+      } else if (select && !select.value) {
+        select.value = "conjuntivo";
+        onModuloSelecionado("conjuntivo");
+      }
     }
   } else {
     if (contEditor) contEditor.classList.remove("hidden");
@@ -233,7 +226,7 @@ export async function carregarListaDeAssets(forcar = false) {
     acervoAssetsCache = assets;
     popularSeletorAssets(assets);
     if (badgeInfo) {
-      badgeInfo.textContent = `${assets.length} lâminas disponíveis no acervo local`;
+      badgeInfo.textContent = `${assets.length} lâminas disponíveis no acervo`;
     }
   } catch (err) {
     console.warn("[Palas Atlas CMS] Falha ao carregar lista dinâmica de assets:", err);
@@ -241,7 +234,7 @@ export async function carregarListaDeAssets(forcar = false) {
     acervoAssetsCache = fallbackAssets;
     popularSeletorAssets(fallbackAssets);
     if (badgeInfo) {
-      badgeInfo.textContent = `${fallbackAssets.length} lâminas disponíveis no acervo local`;
+      badgeInfo.textContent = `${fallbackAssets.length} lâminas disponíveis no acervo`;
     }
   }
 }
@@ -300,11 +293,12 @@ export function onAssetSelecionado(caminho) {
   if (asset) {
     if (badgeInfo) {
       const dims = asset.largura > 0 ? ` (${asset.largura}×${asset.altura} px)` : "";
-      badgeInfo.textContent = `${asset.formato}${dims}`;
+      const formatoLabel = asset.formato || (isDzi ? "Deep Zoom Image (.dzi)" : "Imagem Estática");
+      badgeInfo.textContent = `${formatoLabel}${dims}`;
     }
     // Sugere o nome formatado caso seja nova lâmina ou campo vazio
     if (nomeInput && (!laminaEmEdicaoId || !nomeInput.value.trim())) {
-      nomeInput.value = asset.nome;
+      nomeInput.value = asset.nome || "";
     }
     if (!laminaEmEdicaoId && asset.maxMagnification) {
       const maxMagSelect = document.getElementById("dashMaxMagnification");
@@ -433,6 +427,10 @@ function conectarAcervoCmsFirestore() {
     try { _unsubDashboardAcervo(); } catch (e) {}
     _unsubDashboardAcervo = null;
   }
+  if (typeof _unsubDashboardModulos === "function") {
+    try { _unsubDashboardModulos(); } catch (e) {}
+    _unsubDashboardModulos = null;
+  }
   _acervoCarregado = false;
   _acervoErro = null;
   renderizarTabelaAcervo();
@@ -495,6 +493,21 @@ export function inicializarPainelCms() {
   }
   atualizarTopicosCms("histologia");
   popularSelectModulosCms();
+  if (!_unsubDashboardModulos) {
+    _unsubDashboardModulos = subscribeModules(() => {
+      const discAtual = document.getElementById("dashSelectDisciplina")?.value || "histologia";
+      atualizarTopicosCms(discAtual, true);
+      popularSelectModulosCms();
+      renderizarTabelaAcervo();
+    });
+  }
+  const refModuloEl = document.getElementById("cmsModuloReferencia");
+  if (refModuloEl && !refModuloEl.__refListenerBound) {
+    refModuloEl.__refListenerBound = true;
+    refModuloEl.addEventListener("input", () => {
+      if (modoNovoModulo) refEditadaManualmente = true;
+    });
+  }
   const seletorTopico = document.getElementById("dashSelectTopico");
   if (seletorTopico) seletorTopico.value = "osseo";
   atualizarInterfaceListaQuestoes();
@@ -516,29 +529,9 @@ export function inicializarPainelCms() {
 
 function formatarNomeTopico(topico) {
   if (!topico) return "Geral";
-  const mapa = {
-    osseo: "Ósseo",
-    epitelial: "Epitelial",
-    conjuntivo: "Conjuntivo",
-    muscular: "Muscular",
-    nervoso: "Nervoso",
-    cartilaginoso: "Cartilaginoso",
-    adiposo: "Adiposo",
-    circulatorio: "Circulatório",
-    lesao_celular: "Lesão Celular",
-    inflamacao: "Inflamação",
-    reparo_tecidual: "Reparo Tecidual",
-    hemodinamicos: "Hemodinâmicos",
-    neoplasias: "Neoplasias",
-    protozoologia: "Protozoologia",
-    helmintologia: "Helmintologia",
-    ectoparasitos: "Ectoparasitos",
-    bacteriologia: "Bacteriologia",
-    micobaterias: "Micobactérias",
-    micologia: "Micologia",
-    virologia: "Virologia"
-  };
-  return mapa[topico] || (topico.charAt(0).toUpperCase() + topico.slice(1));
+  const clean = String(topico).trim();
+  const fallback = clean.charAt(0).toUpperCase() + clean.slice(1);
+  return getModuleTitle(clean, fallback);
 }
 
 export function renderizarTabelaAcervo() {
@@ -610,11 +603,12 @@ export function renderizarTabelaAcervo() {
     const botaoAlternar = isAtiva
       ? `<button type="button" data-cms-action="toggle" data-id="${idSafe}" class="text-slate-600 hover:text-slate-900 px-2 py-1.5 rounded-lg hover:bg-slate-100 border border-slate-200/60 transition-all text-xs font-medium cursor-pointer">Inativar</button>`
       : `<button type="button" data-cms-action="toggle" data-id="${idSafe}" class="text-emerald-700 hover:text-emerald-800 px-2 py-1.5 rounded-lg hover:bg-emerald-50 border border-emerald-200/60 transition-all text-xs font-medium cursor-pointer">Ativar</button>`;
+    const nomeTopico = formatarNomeTopico(lamina.topico);
     rowsHtml += `
       <tr class="hover:bg-slate-50/80 transition-colors border-b border-slate-100">
         <td class="py-3 px-4"><div class="flex flex-col"><span class="text-xs font-semibold text-slate-900">${escaparHTML(lamina.nome || "Peça Morfológica")}</span><span class="font-mono text-[11px] text-slate-400 mt-0.5">${idSafe}</span></div></td>
         <td class="py-3 px-4 text-xs text-slate-600 capitalize font-medium">${escaparHTML(lamina.disciplina || "histologia")}</td>
-        <td class="py-3 px-4 text-xs text-slate-600">${escaparHTML(formatarNomeTopico(lamina.topico))}</td>
+        <td class="py-3 px-4 text-xs text-slate-600 max-w-[220px] truncate" title="${escaparHTML(nomeTopico)}">${escaparHTML(nomeTopico)}</td>
         <td class="py-3 px-4 text-xs text-slate-600">${escaparHTML(lamina.coloracao || "Padrão")}</td>
         <td class="py-3 px-4 text-center whitespace-nowrap">${badgeStatus}</td>
         <td class="py-3 px-4 text-center"><div class="flex justify-center"><span class="flex items-center justify-center w-6 h-6 rounded-md bg-slate-100 border border-slate-200 text-slate-700 text-xs font-medium">${totalPinos}</span></div></td>
@@ -679,7 +673,17 @@ export async function editarLaminaCms(id) {
   const editorTexto = document.getElementById("dashEditorTexto");
   if (nomeInput) nomeInput.value = lamina.nome || "";
   if (disciplinaSelect) { disciplinaSelect.value = lamina.disciplina || "histologia"; atualizarTopicosCms(lamina.disciplina || "histologia"); }
-  if (topicoSelect && lamina.topico) topicoSelect.value = lamina.topico;
+  if (topicoSelect && lamina.topico) {
+    const slugTop = String(lamina.topico).trim();
+    const existsOpt = Array.from(topicoSelect.options).some((opt) => opt.value === slugTop);
+    if (!existsOpt) {
+      const opt = document.createElement("option");
+      opt.value = slugTop;
+      opt.textContent = formatarNomeTopico(slugTop);
+      topicoSelect.appendChild(opt);
+    }
+    topicoSelect.value = slugTop;
+  }
   if (coloracaoSelect && lamina.coloracao) {
     coloracaoSelect.value = lamina.coloracao;
     if (!coloracaoSelect.value && lamina.coloracao.toLowerCase().includes("desgaste")) {
@@ -852,13 +856,19 @@ function exibirToastDiscreto(mensagem, tipo) {
   }, 4000);
 }
 
-export function atualizarTopicosCms(disciplina) {
+export function atualizarTopicosCms(disciplina, preservarSelecao = false) {
   const seletorTopico = document.getElementById("dashSelectTopico");
   if (!seletorTopico) return;
-  const lista = topicosCurriculares[disciplina] || topicosCurriculares.histologia;
+  const valorAnterior = preservarSelecao ? seletorTopico.value : "";
+  const lista = getModulesByDiscipline(disciplina || "histologia");
   let optionsHtml = "";
-  lista.forEach((item) => { optionsHtml += `<option value="${escaparHTML(item.id)}">${escaparHTML(item.nome)}</option>`; });
+  lista.forEach((item) => {
+    optionsHtml += `<option value="${escaparHTML(item.id)}">${escaparHTML(item.title)}</option>`;
+  });
   seletorTopico.innerHTML = optionsHtml;
+  if (valorAnterior && Array.from(seletorTopico.options).some((opt) => opt.value === valorAnterior)) {
+    seletorTopico.value = valorAnterior;
+  }
 }
 
 export async function carregarImagemNoEditor(urlParam, isDziParam, isAutoLoad) {
@@ -1869,178 +1879,60 @@ function atualizarInterfaceListaQuestoes() {
  * GESTÃO DINÂMICA DE MÓDULOS & RESUMOS MORFOLÓGICOS (CMS CURRICULAR)
  * ============================================================================ */
 
-const sinteseCuradaPadrao = {
-  osseo: [
-    {
-      label: "Definição",
-      text: "Tecido conjuntivo especializado e mineralizado, principal constituinte do esqueleto adulto. Fornece suporte mecânico aos tecidos moles, alavanca para locomoção, proteção a órgãos vitais e atua como a principal reserva corporal de íons cálcio e fosfato."
-    },
-    {
-      label: "Componentes da Matriz",
-      text: "Matriz óssea calcificada composta por porção orgânica (cerca de 95% de colágeno tipo I associado a proteoglicanos e glicoproteínas como osteonectina e osteocalcina) e porção inorgânica (cristais de hidroxiapatita de fosfato de cálcio depositados ordenadamente sobre as fibrilas colágenas)."
-    },
-    {
-      label: "Células Principais",
-      text: "Osteoblastos (células jovens da superfície responsáveis pela síntese e mineralização do osteoide), osteócitos (células maduras residentes em lacunas, conectadas por canalículos para trocas metabólicas) e osteoclastos (células gigantes multinucleadas especializadas na reabsorção óssea enzimática)."
-    },
-    {
-      label: "Subtipos e Classificação",
-      text: "Ósseo Compacto (cortical densa sem cavidades visíveis, organizada em Sistemas de Havers ou ósteons concêntricos e canais vasculares de Volkmann) e Ósseo Esponjoso (rede tridimensional de trabéculas ósseas que delimitam cavidades intercomunicantes preenchidas por medula óssea hematopoiética ou adiposa)."
-    }
-  ],
-  conjuntivo: [
-    {
-      label: "Definição",
-      text: "Tecido de origem mesodérmica amplamente distribuído pelo organismo, responsável pela sustentação estrutural, conexão entre diferentes tecidos, preenchimento de espaços, isolamento de órgãos, via de trânsito vascular e defesa imunológica contra patógenos."
-    },
-    {
-      label: "Componentes da Matriz",
-      text: "Abundante matriz extracelular (MEC) constituída por Substância Fundamental Amorfa (gel aquoso viscoso rico em ácido hialurônico, glicosaminoglicanos sulfatados e proteoglicanos) e Fibras Estruturais (fibras colágenas tipo I e III de alta resistência à tração, fibras elásticas flexíveis e fibras reticulares de sustentação estromal)."
-    },
-    {
-      label: "Células Principais",
-      text: "Células residentes (fibroblastos ativamente secretores de matriz, fibrócitos fusiformes quiescentes, macrófagos fagocitários residentes e mastócitos granulosos ricos em histamina e heparina) e células transitórias de defesa (plasmócitos produtores de anticorpos, linfócitos, neutrófilos e eosinófilos)."
-    },
-    {
-      label: "Subtipos e Classificação",
-      text: "Conjuntivo Frouxo (distribuição equilibrada e delicada entre células, fibras finas e substância amorfa; altamente flexível e vascularizado, suporta epitélios e envolve vasos) e Conjuntivo Denso (predomínio expressivo de feixes espessos de colágeno tipo I; divide-se em Denso Não Modelado, com feixes entrelaçados na derme profunda e cápsulas de órgãos, e Denso Modelado, com feixes rigorosamente paralelos em tendões e ligamentos)."
-    }
-  ],
-  epitelial: [
-    {
-      label: "Definição",
-      text: "Tecido avascular composto por células contíguas intimamente unidas por complexos juncionais, com escassa substância intercelular. Recobre superfícies externas (pele), reveste cavidades corpóreas internas (mucosas e serosas) e forma o parênquima das glândulas secretoras."
-    },
-    {
-      label: "Componentes da Matriz",
-      text: "Praticamente ausente no espaço intercelular. O epitélio repousa invariavelmente sobre uma lâmina basal acelular (rede de colágeno tipo IV, laminina, entactina e perlecan) que o ancora ao conjuntivo subjacente e através da qual difusamente chegam gases e nutrientes."
-    },
-    {
-      label: "Células Principais",
-      text: "Células poliédricas com evidente polaridade morfológica e funcional: polo apical (voltado para a luz ou superfície, frequentemente dotado de microvilosidades ou cílios), polos laterais (unidos por zônulas de oclusão, zônulas de adesão e desmossomos) e polo basal (ancorado por hemidesmossomos)."
-    },
-    {
-      label: "Subtipos e Classificação",
-      text: "Epitélios de Revestimento (simples pavimentoso, simples cúbico, simples prismático, estratificado pavimentoso queratinizado ou não queratinizado, pseudoestratificado colunar ciliado e de transição/urotélio) e Epitélios Glandulares (exócrinos acinares, tubulares ou alveolares dotados de ductos; e endócrinos cordonais ou vesiculares desprovidos de ductos com secreção hematogênica)."
-    }
-  ],
-  adiposo: [
-    {
-      label: "Definição",
-      text: "Variedade especializada de tecido conjuntivo no qual predominam células adiposas (adipócitos). Constitui o principal reservatório energético do corpo na forma de triglicerídeos neutros, além de atuar no isolamento térmico, proteção mecânica e como órgão endócrino ativo (produtor de leptina e adipocinas)."
-    },
-    {
-      label: "Componentes da Matriz",
-      text: "Matriz escassa envolvida por uma delicada trama de fibras reticulares (colágeno tipo III) que contorna individualmente cada célula, acompanhada por uma densa malha de capilares contínuos que supre as elevadas demandas metabólicas de lipólise e lipogênese."
-    },
-    {
-      label: "Células Principais",
-      text: "Adipócitos uniloculares (células esféricas grandes com gota lipídica única que ocupa quase todo o citoplasma e desloca o núcleo para a periferia) e adipócitos multiloculares (células menores, poligonais, com núcleo central esférico e numerosas gotículas lipídicas associadas a mitocôndrias ricas em citocromos)."
-    },
-    {
-      label: "Subtipos e Classificação",
-      text: "Tecido Adiposo Unilocular / Branco (mais abundante, responsável pela estocagem de lipídios em adultos, modelagem corporal e secreção de adiponectina) e Tecido Adiposo Multilocular / Marrom (presente sobretudo no feto e recém-nascido, especializado na termogênese sem tremor via proteína desacopladora UCP-1 / termogenina)."
-    }
-  ],
-  cartilaginoso: [
-    {
-      label: "Definição",
-      text: "Forma especializada de tecido conjuntivo de suporte com consistência rígida e firme, dotada de notável elasticidade mecânica. É avascular, desprovido de vasos linfáticos e nervos, dependendo integralmente da difusão de nutrientes a partir do tecido conjuntivo vascularizado adjacente (pericôndrio)."
-    },
-    {
-      label: "Componentes da Matriz",
-      text: "Matriz extracelular altamente hidratada (cerca de 75% de água ligada a proteoglicanos com cadeias de condroitim-sulfato e queratam-sulfato associadas a ácido hialurônico / agrecano) entremeada por fibras de colágeno tipo II ou fibras elásticas que suportam forças intensas de compressão."
-    },
-    {
-      label: "Células Principais",
-      text: "Condroblastos (células basofílicas jovens da camada condrogênica do pericôndrio, com intensa atividade de secreção de matriz) e condrócitos (células arredondadas maduras alojadas em cavidades da matriz denominadas lacunas, isoladas ou dispostas em grupos isógenos coronários ou axiais)."
-    },
-    {
-      label: "Subtipos e Classificação",
-      text: "Cartilagem Hialina (mais comum, matriz vítrea com colágeno tipo II; fossas nasais, laringe, anéis traqueais e superfícies articulares), Cartilagem Elástica (semelhante à hialina, porém acrescida de densa rede de fibras elásticas; epiglote e pavilhão auditivo) e Fibrocartilagem (sem pericôndrio, com feixes densos de colágeno tipo I; discos intervertebrais, meniscos e sínfise púbica)."
-    }
-  ],
-  muscular: [
-    {
-      label: "Definição",
-      text: "Tecido composto por células alongadas de origem mesodérmica (fibras musculares ou miócitos) especializadas na contratilidade ativa e na geração de força de tração através da transformação de energia química (ATP) em movimento mecânico corporal ou visceral."
-    },
-    {
-      label: "Componentes da Matriz",
-      text: "Bainhas conjuntas organizadas em camadas concêntricas que transmitem a contração aos tendões e osso: Endomísio (fina lâmina de fibras reticulares contornando cada miócito individual), Perimísio (feixes colágenos que agrupam fascículos musculares) e Epimísio (cápsula externa de conjuntivo denso que recobre o músculo inteiro)."
-    },
-    {
-      label: "Células Principais",
-      text: "Miócitos cujo citoplasma (sarcoplasma) é preenchido longitudinalmente por miofilamentos finos de actina associada a troponina e tropomiosina, e filamentos grossos de miosina, regulados por ciclos intracelulares de liberação e recaptação de cálcio pelo retículo sarcoplasmático."
-    },
-    {
-      label: "Subtipos e Classificação",
-      text: "Estriado Esquelético (fibras cilíndricas muito longas, multinucleadas com núcleos estritamente periféricos; controle voluntário e contração rápida), Estriado Cardíaco (células ramificadas mononucleadas com núcleos centrais, unidas transversalmente por discos intercalares com desmossomos e junções comunicantes; contração involuntária e vigorosa) e Muscular Liso (células fusiformes uninucleadas centrais sem sarcômeros transversais; contração lenta, sustentada e involuntária em vísceras e vasos sanguíneos)."
-    }
-  ],
-  nervoso: [
-    {
-      label: "Definição",
-      text: "Tecido com altíssima especialização funcional voltado para a percepção de estímulos do meio externo e interno, integração e processamento de informações neurais e deflagração de impulsos elétricos para efetores musculares ou glandulares."
-    },
-    {
-      label: "Componentes da Matriz",
-      text: "Praticamente destituído de matriz extracelular conjuntiva clássica (salvo em meninges e bainhas periféricas); a sustentação física, isolamento elétrico e regulação iônica e nutricional são executados pelo neurópilo (trama interdigitada contínua de axônios, dendritos e processos citoplasmáticos da neuroglia)."
-    },
-    {
-      label: "Células Principais",
-      text: "Neurônios (unidades funcionais excitáveis formadas por corpo celular/soma rico em corpúsculos de Nissl, dendritos ramificados receptores de estímulos e um único axônio condutor de potenciais de ação) e Células da Glia (astrócitos de suporte e barreira hematoencefálica, oligodendrócitos mielinizantes centrais, micróglia de fagocitose imunológica e células ependimárias de revestimento ventricular)."
-    },
-    {
-      label: "Subtipos e Classificação",
-      text: "Sistema Nervoso Central / SNC (estruturado em Substância Cinzenta, onde residem os corpos neuronais, sinapses e neurópilo, e Substância Branca, formada por tratos de fibras axonais mielinizadas) e Sistema Nervoso Periférico / SNP (nervos periféricos revestidos por endoneuro, perineuro e epineuro, gânglios sensitivos e motores com células satélites, e células de Schwann mielinizantes)."
-    }
-  ],
-  circulatorio: [
-    {
-      label: "Definição",
-      text: "Circuito tubular fechado e contínuo responsável por impulsionar e conduzir sangue e linfa por todos os tecidos do corpo humano, viabilizando o transporte de gases respiratórios (oxigênio e gás carbônico), nutrientes, hormônios, mediadores químicos e elementos celulares de defesa."
-    },
-    {
-      label: "Componentes da Matriz",
-      text: "Lâmina basal subendotelial contínua ou descontínua associada a lâminas elásticas concêntricas (interna e externa) e estroma conjuntivo perivascular (túnica adventícia rica em colágeno tipo I, fibras elásticas, fibroblastos e vasa vasorum)."
-    },
-    {
-      label: "Células Principais",
-      text: "Células endoteliais poligonais pavimentosas (monocamada com permeabilidade seletiva que sintetiza óxido nítrico, endotelina, prostaciclina e expressa moléculas de adesão leucocitária), pericitos (células contráteis pericapilares com potencial regenerativo) e células musculares lisas da túnica média reguladoras do diâmetro luminal e resistência vascular periférica."
-    },
-    {
-      label: "Subtipos e Classificação",
-      text: "Artérias (elásticas de condução com paredes amortecedoras de pulso e musculares de distribuição), Microcirculação (arteríolas reguladoras de resistência pré-capilar; capilares contínuos sem fenestras, fenestrados com poros filtrantes e sinusoides de trajeto tortuoso com amplas fendas; e vênulas pós-capilares) e Veias (vasos de capacitância dotados de túnica adventícia espessa e válvulas intraluminais que impedem o refluxo centrífugo)."
-    }
-  ]
-};
+const DOC_ID_READONLY_CLS = "w-full bg-slate-100 border border-slate-200 text-slate-500 rounded-lg px-3.5 py-2 text-xs font-mono select-all cursor-not-allowed";
+const DOC_ID_EDITABLE_CLS = "w-full bg-slate-50 border border-slate-200 text-slate-900 rounded-lg px-3.5 py-2 text-xs font-mono focus:bg-white focus:border-teal-700 focus:outline-none";
+
+function configurarEstadoUiModulo({ novo = false, canDelete = false, baseModule = false } = {}) {
+  const banner = document.getElementById("cmsNovoModuloBanner");
+  const docIdInput = document.getElementById("cmsModuloDocId");
+  const docIdHint = document.getElementById("cmsModuloDocIdHint");
+  const catInput = document.getElementById("cmsModuloCategoria");
+  const btnExcluir = document.getElementById("btnExcluirModuloCms");
+  const txtBtn = document.getElementById("txtBtnSalvarModulo");
+
+  if (banner) banner.classList.toggle("hidden", !novo);
+  if (docIdHint) docIdHint.classList.toggle("hidden", !novo);
+  if (docIdInput) {
+    docIdInput.readOnly = !novo;
+    docIdInput.className = novo ? DOC_ID_EDITABLE_CLS : DOC_ID_READONLY_CLS;
+    docIdInput.placeholder = novo ? "ex: sistema-digestorio" : "";
+  }
+  if (catInput) {
+    catInput.disabled = !novo && baseModule;
+  }
+  if (btnExcluir) {
+    btnExcluir.classList.toggle("hidden", novo || !canDelete);
+  }
+  if (txtBtn) {
+    txtBtn.textContent = novo ? "Criar Capítulo no Firestore" : "Salvar Alterações no Firestore";
+  }
+}
 
 export function popularSelectModulosCms() {
   const select = document.getElementById("cmsModuloSelect");
   if (!select) return;
 
-  const valorAtual = select.value;
+  const valorAtual = modoNovoModulo ? "__novo__" : (moduloEmEdicaoId || select.value);
   select.innerHTML = "";
 
-  const labelsDisciplina = {
-    histologia: "Histologia Básica & Especial",
-    patologia: "Patologia Geral & Especial",
-    parasitologia: "Parasitologia Médica",
-    microbiologia: "Microbiologia Clínica"
-  };
+  if (modoNovoModulo) {
+    const novoOpt = document.createElement("option");
+    novoOpt.value = "__novo__";
+    novoOpt.textContent = "— Novo capítulo (em criação) —";
+    select.appendChild(novoOpt);
+  }
 
-  Object.keys(topicosCurriculares).forEach((discKey) => {
-    const topicos = topicosCurriculares[discKey];
+  Object.keys(DISCIPLINE_META).forEach((discKey) => {
+    const topicos = getModulesByDiscipline(discKey);
     if (!topicos || topicos.length === 0) return;
 
     const group = document.createElement("optgroup");
-    group.label = labelsDisciplina[discKey] || discKey.toUpperCase();
+    group.label = DISCIPLINE_META[discKey].groupLabel || discKey.toUpperCase();
 
     topicos.forEach((topico) => {
       const opt = document.createElement("option");
       opt.value = topico.id;
-      opt.textContent = `${topico.nome}`;
+      opt.textContent = topico.title;
       opt.dataset.disciplina = discKey;
       group.appendChild(opt);
     });
@@ -2048,23 +1940,108 @@ export function popularSelectModulosCms() {
     select.appendChild(group);
   });
 
-  if (valorAtual) {
+  if (valorAtual && Array.from(select.options).some((opt) => opt.value === valorAtual)) {
     select.value = valorAtual;
   }
 }
 
+export function iniciarNovoModuloCms() {
+  modoNovoModulo = true;
+  moduloEmEdicaoId = null;
+  moduloEmEdicaoDisciplina = "histologia";
+  slugEditadoManualmente = false;
+  refEditadaManualmente = false;
+
+  const docIdInput = document.getElementById("cmsModuloDocId");
+  const tituloInput = document.getElementById("cmsModuloTitulo");
+  const catInput = document.getElementById("cmsModuloCategoria");
+  const refInput = document.getElementById("cmsModuloReferencia");
+  const listaAssoc = document.getElementById("cmsListaLaminasAssociadas");
+  const badgeAssoc = document.getElementById("cmsTotalLaminasVinculadasBadge");
+
+  if (tituloInput) tituloInput.value = "";
+  if (docIdInput) docIdInput.value = "";
+  if (catInput) catInput.value = "histologia";
+  if (refInput) refInput.value = getDisciplineDefaultBibliography("histologia");
+
+  configurarEstadoUiModulo({ novo: true, canDelete: false, baseModule: false });
+
+  summaryPointsEmEdicao = [{ label: "", text: "" }];
+  laminasDoModuloCache = [];
+  renderizarRepeaterSummaryPoints();
+
+  if (badgeAssoc) badgeAssoc.textContent = "0 vinculadas";
+  if (listaAssoc) {
+    listaAssoc.innerHTML = `
+      <div class="col-span-full py-4 px-4 text-center text-xs text-slate-500 border border-dashed border-slate-200 rounded-xl bg-slate-50/50">
+        Após criar o capítulo, você poderá vincular lâminas a ele na aba 'Editor &amp; Cadastro'.
+      </div>
+    `;
+  }
+
+  popularSelectModulosCms();
+  if (tituloInput) tituloInput.focus();
+}
+
+export function cancelarNovoModuloCms() {
+  modoNovoModulo = false;
+  slugEditadoManualmente = false;
+  refEditadaManualmente = false;
+  configurarEstadoUiModulo({ novo: false, canDelete: false, baseModule: false });
+  popularSelectModulosCms();
+  const select = document.getElementById("cmsModuloSelect");
+  const proximoId = (select && select.value && select.value !== "__novo__")
+    ? select.value
+    : (select?.options?.[0]?.value || "conjuntivo");
+  if (proximoId && proximoId !== "__novo__") {
+    const disc = select?.selectedOptions?.[0]?.dataset?.disciplina || "histologia";
+    carregarModuloParaEdicao(proximoId, disc);
+  }
+}
+
+export function onTituloModuloInput(val) {
+  if (!modoNovoModulo || slugEditadoManualmente) return;
+  const docIdInput = document.getElementById("cmsModuloDocId");
+  if (docIdInput) {
+    docIdInput.value = gerarSlugModulo(val);
+  }
+}
+
+export function onDocIdModuloInput(val) {
+  if (!modoNovoModulo) return;
+  slugEditadoManualmente = String(val || "").trim().length > 0;
+}
+
+export function onDisciplinaModuloAlterada(disc) {
+  const slug = normalizeDisciplineSlug(disc, "histologia");
+  moduloEmEdicaoDisciplina = slug;
+  if (modoNovoModulo && !refEditadaManualmente) {
+    const refInput = document.getElementById("cmsModuloReferencia");
+    if (refInput) refInput.value = getDisciplineDefaultBibliography(slug);
+  }
+}
+
 export function onModuloSelecionado(topicoId) {
-  if (!topicoId) return;
+  if (!topicoId || topicoId === "__novo__") return;
+  modoNovoModulo = false;
+  slugEditadoManualmente = false;
+  refEditadaManualmente = false;
   const select = document.getElementById("cmsModuloSelect");
   const selectedOpt = select ? select.selectedOptions[0] : null;
-  const disciplina = selectedOpt ? selectedOpt.dataset.disciplina : "histologia";
+  const mod = getModuleById(topicoId);
+  const disciplina = selectedOpt?.dataset?.disciplina || mod?.disciplina || "histologia";
   carregarModuloParaEdicao(topicoId, disciplina);
 }
 
 export async function carregarModuloParaEdicao(topicoId, disc = "histologia") {
-  if (!topicoId) return;
+  if (!topicoId || topicoId === "__novo__") return;
+  modoNovoModulo = false;
+  slugEditadoManualmente = false;
+  refEditadaManualmente = false;
+
+  const modLocal = getModuleById(topicoId);
   moduloEmEdicaoId = topicoId;
-  moduloEmEdicaoDisciplina = disc;
+  moduloEmEdicaoDisciplina = normalizeDisciplineSlug(disc || modLocal?.disciplina, "histologia");
 
   const docIdInput = document.getElementById("cmsModuloDocId");
   const tituloInput = document.getElementById("cmsModuloTitulo");
@@ -2072,24 +2049,20 @@ export async function carregarModuloParaEdicao(topicoId, disc = "histologia") {
   const refInput = document.getElementById("cmsModuloReferencia");
   const select = document.getElementById("cmsModuloSelect");
 
+  popularSelectModulosCms();
   if (select && select.value !== topicoId) {
     select.value = topicoId;
   }
   if (docIdInput) docIdInput.value = topicoId;
 
-  let nomeCurricular = topicoId;
-  Object.keys(topicosCurriculares).forEach(d => {
-    const achado = (topicosCurriculares[d] || []).find(t => t.id === topicoId);
-    if (achado) {
-      nomeCurricular = achado.nome;
-      if (!disc) moduloEmEdicaoDisciplina = d;
-    }
-  });
+  const ehBase = isBaseModule(topicoId);
+  configurarEstadoUiModulo({ novo: false, canDelete: !ehBase, baseModule: ehBase });
 
-  const catPadrao = (moduloEmEdicaoDisciplina || "histologia").charAt(0).toUpperCase() + (moduloEmEdicaoDisciplina || "histologia").slice(1);
-  const refPadrao = "Junqueira & Carneiro — Histologia Básica";
+  const nomeCurricular = modLocal?.title || topicoId;
+  const discPadrao = modLocal?.disciplina || moduloEmEdicaoDisciplina || "histologia";
+  const refPadrao = modLocal?.bibliographicReference || getDisciplineDefaultBibliography(discPadrao);
 
-  let pontosPadrao = sinteseCuradaPadrao[topicoId] ? [...sinteseCuradaPadrao[topicoId]] : [
+  const pontosPadrao = modLocal?.defaultSummaryPoints ? [...modLocal.defaultSummaryPoints] : [
     { label: "Definição", text: `Aspectos gerais e delimitação morfológica de ${nomeCurricular}.` },
     { label: "Componentes Estruturais", text: "Organização celular, elementos estromais e matriz de sustentação." },
     { label: "Critérios Diagnósticos", text: "Critérios ópticos de identificação ao microscópio de luz e colorações específicas." },
@@ -2108,24 +2081,35 @@ export async function carregarModuloParaEdicao(topicoId, disc = "histologia") {
     }
   }
 
-  if (docData) {
+  if (docData && docData.title) {
+    const discDoc = normalizeDisciplineSlug(docData.disciplina || docData.category, discPadrao);
+    moduloEmEdicaoDisciplina = discDoc;
     if (tituloInput) tituloInput.value = docData.title || nomeCurricular;
-    if (catInput) catInput.value = docData.category || catPadrao;
+    if (catInput) catInput.value = discDoc;
     if (refInput) refInput.value = docData.bibliographicReference || refPadrao;
 
     if (Array.isArray(docData.summaryPoints) && docData.summaryPoints.length > 0) {
-      summaryPointsEmEdicao = docData.summaryPoints.map(p => ({
+      summaryPointsEmEdicao = docData.summaryPoints.map((p) => ({
+        label: p.label || "Tópico",
+        text: p.text || p.desc || ""
+      }));
+    } else if (Array.isArray(docData.summaryPoints) && !ehBase) {
+      summaryPointsEmEdicao = [];
+    } else {
+      summaryPointsEmEdicao = pontosPadrao.map((p) => ({ label: p.label, text: p.text || p.desc }));
+    }
+  } else {
+    if (tituloInput) tituloInput.value = nomeCurricular;
+    if (catInput) catInput.value = discPadrao;
+    if (refInput) refInput.value = refPadrao;
+    if (Array.isArray(modLocal?.summaryPoints) && modLocal.summaryPoints.length > 0) {
+      summaryPointsEmEdicao = modLocal.summaryPoints.map((p) => ({
         label: p.label || "Tópico",
         text: p.text || p.desc || ""
       }));
     } else {
-      summaryPointsEmEdicao = pontosPadrao.map(p => ({ label: p.label, text: p.text || p.desc }));
+      summaryPointsEmEdicao = pontosPadrao.map((p) => ({ label: p.label, text: p.text || p.desc }));
     }
-  } else {
-    if (tituloInput) tituloInput.value = nomeCurricular;
-    if (catInput) catInput.value = catPadrao;
-    if (refInput) refInput.value = refPadrao;
-    summaryPointsEmEdicao = pontosPadrao.map(p => ({ label: p.label, text: p.text || p.desc }));
   }
 
   renderizarRepeaterSummaryPoints();
@@ -2139,22 +2123,24 @@ export async function carregarLaminasAssociadasModulo(topicoId) {
 
   if (!container) return;
 
-  let laminas = acervoFirestoreCache.filter(l => {
-    const t = (l.topico || "").toLowerCase().trim();
-    return t === topicoId.toLowerCase().trim() || t.includes(topicoId.toLowerCase().trim());
+  const alvoId = String(topicoId || "").toLowerCase().trim();
+  const alvoTitulo = (getModuleById(topicoId)?.title || "").toLowerCase().trim();
+  let laminas = acervoFirestoreCache.filter((l) => {
+    const t = String(l.topico || "").toLowerCase().trim();
+    return Boolean(t) && (t === alvoId || (alvoTitulo && t === alvoTitulo));
   });
 
   if (laminas.length === 0 && typeof db !== "undefined" && db) {
     try {
       const snap = await db.collection("laminas").where("topico", "==", topicoId).get();
-      snap.forEach(d => laminas.push({ id: d.id, ...d.data() }));
+      snap.forEach((d) => laminas.push({ id: d.id, ...d.data() }));
     } catch (e) {}
   }
 
   laminasDoModuloCache = laminas;
 
   if (badge) {
-    badge.textContent = `${laminas.length} ${laminas.length === 1 ? 'vinculada' : 'vinculadas'}`;
+    badge.textContent = `${laminas.length} ${laminas.length === 1 ? "vinculada" : "vinculadas"}`;
   }
 
   if (laminas.length === 0) {
@@ -2166,7 +2152,7 @@ export async function carregarLaminasAssociadasModulo(topicoId) {
     return;
   }
 
-  container.innerHTML = laminas.map(lam => `
+  container.innerHTML = laminas.map((lam) => `
     <div class="bg-slate-50 border border-slate-200/80 rounded-xl p-3 flex items-center justify-between gap-2.5 hover:bg-white hover:border-slate-300 transition-all">
       <div class="min-w-0">
         <span class="text-xs font-bold text-slate-900 truncate block">${escaparHTML(lam.nome || "Lâmina")}</span>
@@ -2295,7 +2281,7 @@ export async function salvarModuloFirestore() {
     mostrarToastCms("Sessão administrativa expirada ou não autenticada. Faça login novamente.", "erro");
     return;
   }
-  if (!moduloEmEdicaoId) {
+  if (!modoNovoModulo && !moduloEmEdicaoId) {
     mostrarToastCms("Selecione um módulo antes de salvar.", "erro");
     return;
   }
@@ -2303,23 +2289,36 @@ export async function salvarModuloFirestore() {
   const btn = document.getElementById("btnSalvarModuloCms");
   const txtBtn = document.getElementById("txtBtnSalvarModulo");
   const titulo = (document.getElementById("cmsModuloTitulo")?.value || "").trim();
-  const categoria = (document.getElementById("cmsModuloCategoria")?.value || "").trim();
+  const catVal = (document.getElementById("cmsModuloCategoria")?.value || "").trim();
+  const docIdVal = (document.getElementById("cmsModuloDocId")?.value || "").trim();
   const referencia = (document.getElementById("cmsModuloReferencia")?.value || "").trim();
 
   if (!titulo) {
-    mostrarToastCms("O título do módulo é obrigatório.", "erro");
+    mostrarToastCms("O título do capítulo é obrigatório.", "erro");
     return;
   }
 
   const pontosValidos = summaryPointsEmEdicao
-    .map(p => ({
+    .map((p) => ({
       label: (p.label || "").trim(),
       text: (p.text || "").trim()
     }))
-    .filter(p => p.label.length > 0 || p.text.length > 0);
+    .filter((p) => p.label.length > 0 || p.text.length > 0);
 
-  if (pontosValidos.length === 0) {
+  if (!modoNovoModulo && pontosValidos.length === 0) {
     mostrarToastCms("Adicione pelo menos um tópico ao Resumo Morfológico.", "erro");
+    return;
+  }
+
+  const targetId = modoNovoModulo ? gerarSlugModulo(docIdVal || titulo) : moduloEmEdicaoId;
+  if (modoNovoModulo && !isValidModuleId(targetId)) {
+    mostrarToastCms("Informe um identificador válido (letras, números e hífens) para o novo capítulo.", "erro");
+    return;
+  }
+
+  const modExistente = modoNovoModulo ? getModuleById(targetId) : getModuleById(moduloEmEdicaoId);
+  if (modoNovoModulo && modExistente) {
+    mostrarToastCms(`Já existe um capítulo com o identificador "${targetId}". Escolha outro título ou ID.`, "erro");
     return;
   }
 
@@ -2327,33 +2326,145 @@ export async function salvarModuloFirestore() {
   if (txtBtn) txtBtn.textContent = "Salvando no Firestore...";
 
   try {
+    if (typeof db === "undefined" || !db) {
+      throw new Error("Conexão com Firestore indisponível.");
+    }
+
+    await requireCuratorSession(getAuthenticatedUser());
+
+    if (modoNovoModulo) {
+      const existenteSnap = await db.collection("modulos").doc(targetId).get();
+      if (existenteSnap.exists && existenteSnap.data()?.title) {
+        mostrarToastCms(`Já existe um capítulo com o identificador "${targetId}" no Firestore.`, "erro");
+        return;
+      }
+    }
+
+    const disciplina = modoNovoModulo
+      ? normalizeDisciplineSlug(catVal, "histologia")
+      : (modExistente?.disciplina || normalizeDisciplineSlug(catVal, moduloEmEdicaoDisciplina || "histologia"));
+
+    const agoraISO = new Date().toISOString();
     const payload = {
-      id: moduloEmEdicaoId,
+      id: targetId,
       title: titulo,
-      category: categoria || "Histologia",
-      bibliographicReference: referencia || "Junqueira & Carneiro — Histologia Básica",
+      disciplina,
+      category: getDisciplineLabel(disciplina),
+      bibliographicReference: referencia || getDisciplineDefaultBibliography(disciplina),
       summaryPoints: pontosValidos,
-      associatedSlides: laminasDoModuloCache.map(l => l.id),
-      updatedAtISO: new Date().toISOString()
+      associatedSlides: modoNovoModulo ? [] : laminasDoModuloCache.map((l) => l.id),
+      updatedAtISO: agoraISO
     };
+
+    if (modoNovoModulo) {
+      payload.order = getNextOrderForDiscipline(disciplina);
+      payload.custom = true;
+      payload.createdAtISO = agoraISO;
+    } else if (modExistente) {
+      if (Number.isFinite(modExistente.order)) payload.order = modExistente.order;
+      if (modExistente.custom) payload.custom = true;
+    }
 
     if (typeof firebase !== "undefined" && firebase.firestore && firebase.firestore.FieldValue) {
       payload.updatedAt = firebase.firestore.FieldValue.serverTimestamp();
     }
 
-    if (typeof db !== "undefined" && db) {
-      await requireCuratorSession(getAuthenticatedUser());
-      await db.collection("modulos").doc(moduloEmEdicaoId).set(payload, { merge: true });
-      mostrarToastCms(`Módulo "${titulo}" salvo e sincronizado em tempo real!`, "sucesso");
+    await db.collection("modulos").doc(targetId).set(payload, { merge: true });
+    upsertLocalModule(targetId, payload);
+
+    const foiCriacao = modoNovoModulo;
+    modoNovoModulo = false;
+    slugEditadoManualmente = false;
+    refEditadaManualmente = false;
+    moduloEmEdicaoId = targetId;
+    moduloEmEdicaoDisciplina = disciplina;
+
+    const docIdInput = document.getElementById("cmsModuloDocId");
+    if (docIdInput) docIdInput.value = targetId;
+
+    const ehBase = isBaseModule(targetId);
+    configurarEstadoUiModulo({ novo: false, canDelete: !ehBase, baseModule: ehBase });
+    popularSelectModulosCms();
+    const select = document.getElementById("cmsModuloSelect");
+    if (select) select.value = targetId;
+    atualizarTopicosCms(document.getElementById("dashSelectDisciplina")?.value || "histologia", true);
+    renderizarTabelaAcervo();
+
+    if (foiCriacao) {
+      carregarLaminasAssociadasModulo(targetId);
+      mostrarToastCms(`Capítulo "${titulo}" criado e sincronizado em tempo real!`, "sucesso");
     } else {
-      throw new Error("Conexão com Firestore indisponível.");
+      mostrarToastCms(`Capítulo "${titulo}" salvo e sincronizado em tempo real!`, "sucesso");
     }
   } catch (erro) {
     console.error("[CMS] Erro ao salvar módulo no Firestore:", erro);
     mostrarToastCms(`Erro ao salvar: ${erro.message || erro}`, "erro");
   } finally {
     if (btn) btn.disabled = false;
-    if (txtBtn) txtBtn.textContent = "Salvar Alterações no Firestore";
+    if (txtBtn) {
+      txtBtn.textContent = modoNovoModulo ? "Criar Capítulo no Firestore" : "Salvar Alterações no Firestore";
+    }
+  }
+}
+
+export async function excluirModuloCms() {
+  if (!getAuthenticatedUser()) {
+    mostrarToastCms("Sessão administrativa expirada ou não autenticada. Faça login novamente.", "erro");
+    return;
+  }
+  if (modoNovoModulo || !moduloEmEdicaoId) {
+    mostrarToastCms("Selecione um capítulo personalizado existente para excluir.", "erro");
+    return;
+  }
+  if (isBaseModule(moduloEmEdicaoId)) {
+    mostrarToastCms("Capítulos estruturais padrão do currículo não podem ser excluídos.", "erro");
+    return;
+  }
+
+  const modAtual = getModuleById(moduloEmEdicaoId);
+  const nomeExibicao = modAtual?.title || moduloEmEdicaoId;
+  const alvoId = moduloEmEdicaoId.toLowerCase().trim();
+  const alvoTitulo = nomeExibicao.toLowerCase().trim();
+
+  const vinculadas = acervoFirestoreCache.filter((l) => {
+    const t = String(l.topico || "").toLowerCase().trim();
+    return Boolean(t) && (t === alvoId || (alvoTitulo && t === alvoTitulo));
+  });
+  if (vinculadas.length > 0 || laminasDoModuloCache.length > 0) {
+    mostrarToastCms(`Não é possível excluir "${nomeExibicao}" enquanto houver lâminas vinculadas a ele. Reatribua as lâminas primeiro.`, "erro");
+    return;
+  }
+
+  if (!confirm(`Tem certeza que deseja excluir o capítulo "${nomeExibicao}"? Esta ação não poderá ser desfeita.`)) {
+    return;
+  }
+
+  const btnExcluir = document.getElementById("btnExcluirModuloCms");
+  if (btnExcluir) btnExcluir.disabled = true;
+  try {
+    if (typeof db === "undefined" || !db) {
+      throw new Error("Conexão com Firestore indisponível.");
+    }
+    await requireCuratorSession(getAuthenticatedUser());
+    await db.collection("modulos").doc(moduloEmEdicaoId).delete();
+    removeLocalModule(moduloEmEdicaoId);
+    moduloEmEdicaoId = null;
+    popularSelectModulosCms();
+    atualizarTopicosCms(document.getElementById("dashSelectDisciplina")?.value || "histologia", true);
+    renderizarTabelaAcervo();
+    mostrarToastCms(`Capítulo "${nomeExibicao}" excluído com sucesso.`, "sucesso");
+
+    const select = document.getElementById("cmsModuloSelect");
+    const primeiroId = select?.options?.[0]?.value;
+    if (primeiroId) {
+      const disc = select?.selectedOptions?.[0]?.dataset?.disciplina || "histologia";
+      await carregarModuloParaEdicao(primeiroId, disc);
+    }
+  } catch (erro) {
+    console.error("[CMS] Erro ao excluir módulo no Firestore:", erro);
+    mostrarToastCms(`Erro ao excluir: ${erro.message || erro}`, "erro");
+  } finally {
+    if (btnExcluir) btnExcluir.disabled = false;
   }
 }
 
@@ -2418,6 +2529,10 @@ export function encerrarPainelCms() {
     try { _unsubDashboardAcervo(); } catch (e) {}
     _unsubDashboardAcervo = null;
   }
+  if (typeof _unsubDashboardModulos === "function") {
+    try { _unsubDashboardModulos(); } catch (e) {}
+    _unsubDashboardModulos = null;
+  }
   _acervoCarregado = false;
   _acervoErro = null;
   destruirTrackersEditor();
@@ -2450,6 +2565,8 @@ Object.assign(window.App, {
   carregarListaDeAssets, onAssetSelecionado, alternarModoCaminhoManual,
   definirModoAnotacao, onAtualizarRaioCirculo,
   popularSelectModulosCms, onModuloSelecionado, carregarModuloParaEdicao,
+  iniciarNovoModuloCms, cancelarNovoModuloCms, onTituloModuloInput, onDocIdModuloInput,
+  onDisciplinaModuloAlterada, excluirModuloCms,
   renderizarRepeaterSummaryPoints, atualizarPontoResumoLabel, atualizarPontoResumoText,
   adicionarPontoResumoCms, removerPontoResumoCms, salvarModuloFirestore, mostrarToastCms
 });
